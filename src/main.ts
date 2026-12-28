@@ -116,7 +116,6 @@ function spawnFlight(): FlightState {
   const spawn = findScenicSpawn(world.field);
   return createFlightState({
     position: { x: spawn.x, y: spawn.y, z: spawn.z },
-    velocity: { x: 0, y: 0, z: -42 },
     yaw: 0.35,
     throttle: 0.55,
     airspeed: 42,
@@ -160,15 +159,15 @@ function applyDemo(mode: string): void {
   }
   if (mode === "golden" || mode === "sunset" || mode === "night" || mode === "horizon") {
     settings.cameraMode = mode === "horizon" ? "horizon" : "chase";
+    flight.throttle = 0.92;
+    flight.airspeed = 68;
+    flight.boosting = true;
   }
 }
 
 function syncAircraftMesh(): void {
   aircraft.group.position.set(flight.position.x, flight.position.y, flight.position.z);
-  aircraft.group.rotation.order = "YXZ";
-  aircraft.group.rotation.y = flight.yaw;
-  aircraft.group.rotation.x = flight.pitch;
-  aircraft.group.rotation.z = -flight.roll;
+  aircraft.group.quaternion.set(flight.orientation.x, flight.orientation.y, flight.orientation.z, flight.orientation.w);
 }
 
 function frame(now: number): void {
@@ -211,9 +210,13 @@ function frame(now: number): void {
   const look = currentLook(paused ? 0 : dt);
 
   if (!flying) {
-    flight.yaw += dt * 0.08;
-    flight.position.x += Math.sin(flight.yaw) * 18 * dt;
-    flight.position.z += -Math.cos(flight.yaw) * 18 * dt;
+    flight = stepFlight(
+      flight,
+      { pitch: 0, roll: Math.sin(attractTime * 0.35) * 0.12, yaw: 0.08, throttleDelta: 0, levelOut: false },
+      dt,
+      { ...DEFAULT_PHYSICS, autoLevel: false, invertPitch: false },
+      world.surfaceY(flight.position.x, flight.position.z),
+    );
     flight.position.y = world.surfaceY(flight.position.x, flight.position.z) + 52 + Math.sin(attractTime * 0.3) * 4;
     aircraft.updateControls(0.02, Math.sin(attractTime * 0.4) * 0.18, 0);
   } else if (!paused) {

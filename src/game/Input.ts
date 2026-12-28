@@ -1,5 +1,6 @@
 import type { GameSettings } from "../core/settings";
 import { clamp } from "../core/physics";
+import { applyDeadzoneCubic, isMouseIdle, mergeFlightControls, mouseYoke } from "../core/inputMath";
 
 export interface FrameInput {
   pitch: number;
@@ -34,6 +35,8 @@ export class InputManager {
   private mouseX = 0;
   private mouseY = 0;
   private pointerLocked = false;
+  private mouseHasMoved = false;
+  private lastMouseMoveAt = 0;
   private throttleWheel = 0;
   private edges: ButtonEdge = {
     camera: false,
@@ -56,6 +59,7 @@ export class InputManager {
     window.addEventListener("mousedown", this.onPointer);
     window.addEventListener("gamepadconnected", this.onPad);
     document.addEventListener("pointerlockchange", this.onLock);
+    this.centerMouse();
   }
 
   setAudioUnlock(fn: () => void): void {
@@ -74,10 +78,11 @@ export class InputManager {
     const pad = this.readPad(settings);
     const kb = this.readKeyboard();
     const mouse = this.readMouse(settings);
-
-    const pitch = clamp(pad.pitch + kb.pitch + mouse.pitch, -1, 1);
-    const roll = clamp(pad.roll + kb.roll + mouse.roll, -1, 1);
-    const yaw = clamp(pad.yaw + kb.yaw, -1, 1);
+    const merged = mergeFlightControls(
+      { pitch: kb.pitch, roll: kb.roll, yaw: kb.yaw },
+      { pitch: pad.pitch, roll: pad.roll, yaw: pad.yaw },
+      mouse,
+    );
     const throttleDelta = pad.throttleDelta + kb.throttleDelta + this.throttleWheel;
     this.throttleWheel = 0;
 
@@ -85,9 +90,9 @@ export class InputManager {
     const lookPitch = pad.lookPitch;
 
     const frame: FrameInput = {
-      pitch: paused ? 0 : pitch,
-      roll: paused ? 0 : roll,
-      yaw: paused ? 0 : yaw,
+      pitch: paused ? 0 : merged.pitch,
+      roll: paused ? 0 : merged.roll,
+      yaw: paused ? 0 : merged.yaw,
       throttleDelta: paused ? 0 : throttleDelta,
       lookYaw: paused ? 0 : lookYaw,
       lookPitch: paused ? 0 : lookPitch,
@@ -126,6 +131,11 @@ export class InputManager {
     return v;
   }
 
+  private centerMouse(): void {
+    this.mouseX = (typeof window !== "undefined" ? window.innerWidth : 1920) / 2;
+    this.mouseY = (typeof window !== "undefined" ? window.innerHeight : 1080) / 2;
+  }
+
   private readKeyboard(): { pitch: number; roll: number; yaw: number; throttleDelta: number; levelOut: boolean } {
     const pitch =
       (this.keys.has("KeyS") || this.keys.has("ArrowDown") ? 1 : 0) -
@@ -147,6 +157,8 @@ export class InputManager {
   }
 
   private readMouse(settings: GameSettings): { pitch: number; roll: number } {
+    const enabled = settings.mouseSteer || settings.pointerLock || this.pointerLocked;
+    const idle = isMouseIdle(performance.now(), this.lastMouseMoveAt, this.mouseHasMoved);
     const w = window.innerWidth || 1;
     const h = window.innerHeight || 1;
     let nx = this.pointerLocked ? this.mouseX : (this.mouseX / w) * 2 - 1;
@@ -155,14 +167,14 @@ export class InputManager {
       nx = clamp(this.mouseX * 0.012, -1, 1);
       ny = clamp(this.mouseY * 0.012, -1, 1);
     }
-    const dead = settings.mouseDeadzone;
-    const apply = (v: number): number => {
-      const a = Math.abs(v);
-      if (a < dead) return 0;
-      const s = (a - dead) / (1 - dead);
-      return Math.sign(v) * s * settings.mouseSensitivity;
-    };
-    return { pitch: clamp(apply(ny), -1, 1), roll: clamp(apply(nx), -1, 1) };
+    return mouseYoke({
+      enabled,
+      idle,
+      nx,
+      ny,
+      deadzone: settings.mouseDeadzone,
+      sensitivity: settings.mouseSensitivity,
+    });
   }
 
   private readPad(settings: GameSettings): {
@@ -207,12 +219,7 @@ export class InputManager {
 
     this.gamepadName = pad.id;
     const dz = settings.padDeadzone;
-    const axis = (i: number): number => {
-      const v = pad!.axes[i] ?? 0;
-      const a = Math.abs(v);
-      if (a < dz) return 0;
-      return Math.sign(v) * ((a - dz) / (1 - dz)) * settings.padSensitivity;
-    };
+    const axis = (i: number): number => applyDeadzoneCubic(pad!.axes[i] ?? 0, dz, settings.padSensitivity);
     const lx = clamp(axis(0), -1, 1);
     const ly = clamp(axis(1), -1, 1);
     const rx = clamp(axis(2), -1, 1);
@@ -282,6 +289,8 @@ export class InputManager {
 
   private onMouseMove = (e: MouseEvent): void => {
     this.unlockAudio?.();
+    this.mouseHasMoved = true;
+    this.lastMouseMoveAt = performance.now();
     if (this.pointerLocked) {
       this.mouseX += e.movementX;
       this.mouseY += e.movementY;
@@ -309,9 +318,9 @@ export class InputManager {
 
   private onLock = (): void => {
     this.pointerLocked = document.pointerLockElement === this.canvas;
-    if (!this.pointerLocked) {
-      this.mouseX = window.innerWidth / 2;
-      this.mouseY = window.innerHeight / 2;
-    }
+    this.mouseX = 0;
+    this.mouseY = 0;
+    this.mouseHasMoved = false;
+    if (!this.pointerLocked) this.centerMouse();
   };
 }

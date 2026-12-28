@@ -1,8 +1,16 @@
-export interface Vec3 {
-  x: number;
-  y: number;
-  z: number;
-}
+import {
+  extractEuler,
+  forwardFromQuat,
+  IDENTITY_QUAT,
+  integrateLocalRates,
+  orientationFromEuler,
+  rightFromQuat,
+  upFromQuat,
+  type Quat,
+  type Vec3,
+} from "./quat";
+
+export type { Quat, Vec3 };
 
 export interface FlightInput {
   pitch: number;
@@ -15,9 +23,13 @@ export interface FlightInput {
 export interface FlightState {
   position: Vec3;
   velocity: Vec3;
+  orientation: Quat;
   pitch: number;
   yaw: number;
   roll: number;
+  pitchRate: number;
+  yawRate: number;
+  rollRate: number;
   throttle: number;
   airspeed: number;
   boosting: boolean;
@@ -34,35 +46,74 @@ export interface PhysicsConfig {
   zenClearance: number;
 }
 
+export const PITCH_LIMIT = (55 * Math.PI) / 180;
+export const ROLL_LIMIT = (68 * Math.PI) / 180;
+const CONTROL_NEUTRAL = 0.06;
+
 export const DEFAULT_PHYSICS: PhysicsConfig = {
   minSpeed: 26,
   maxSpeed: 74,
-  pitchRate: 0.85,
-  rollRate: 1.35,
-  yawRate: 0.48,
+  pitchRate: 0.52,
+  rollRate: 0.78,
+  yawRate: 0.28,
   autoLevel: true,
   invertPitch: false,
   zenClearance: 22,
 };
 
 export function createFlightState(partial?: Partial<FlightState>): FlightState {
+  const pitch = partial?.pitch ?? 0;
+  const yaw = partial?.yaw ?? 0;
+  const roll = partial?.roll ?? 0;
+  const orientation = partial?.orientation
+    ? { ...partial.orientation }
+    : orientationFromEuler(pitch, yaw, roll);
+  const euler = extractEuler(orientation);
   const base: FlightState = {
     position: { x: 0, y: 86, z: 0 },
     velocity: { x: 0, y: 0, z: -42 },
-    pitch: 0,
-    yaw: 0,
-    roll: 0,
+    orientation: { ...IDENTITY_QUAT },
+    pitch: euler.pitch,
+    yaw: euler.yaw,
+    roll: euler.roll,
+    pitchRate: 0,
+    yawRate: 0,
+    rollRate: 0,
     throttle: 0.52,
     airspeed: 42,
     boosting: false,
   };
-  if (!partial) return base;
-  return {
+  if (!partial) {
+    return {
+      ...base,
+      orientation,
+      pitch: euler.pitch,
+      yaw: euler.yaw,
+      roll: euler.roll,
+    };
+  }
+  const next: FlightState = {
     ...base,
     ...partial,
     position: { ...(partial.position ?? base.position) },
     velocity: { ...(partial.velocity ?? base.velocity) },
+    orientation,
+    pitch: euler.pitch,
+    yaw: euler.yaw,
+    roll: euler.roll,
+    pitchRate: partial.pitchRate ?? 0,
+    yawRate: partial.yawRate ?? 0,
+    rollRate: partial.rollRate ?? 0,
   };
+  if (!partial.velocity) {
+    const nose = forwardFromQuat(orientation);
+    next.velocity = {
+      x: nose.x * next.airspeed,
+      y: nose.y * next.airspeed,
+      z: nose.z * next.airspeed,
+    };
+  }
+  return next;
 }
 
 export function clamp(value: number, min: number, max: number): number {
@@ -77,12 +128,42 @@ export function wrapAngle(angle: number): number {
 }
 
 export function headingDegrees(yaw: number): number {
-  const deg = ((-yaw * 180) / Math.PI + 360) % 360;
+  const deg = ((yaw * 180) / Math.PI + 360) % 360;
   return deg;
+}
+
+export function noseVector(state: FlightState): Vec3 {
+  return forwardFromQuat(state.orientation);
+}
+
+export function wingVectors(state: FlightState): { left: Vec3; right: Vec3; up: Vec3 } {
+  const right = rightFromQuat(state.orientation);
+  const up = upFromQuat(state.orientation);
+  return {
+    left: { x: -right.x, y: -right.y, z: -right.z },
+    right,
+    up,
+  };
 }
 
 function damp(current: number, target: number, lambda: number, dt: number): number {
   return current + (target - current) * (1 - Math.exp(-lambda * dt));
+}
+
+function syncEuler(state: FlightState): void {
+  const euler = extractEuler(state.orientation);
+  state.pitch = euler.pitch;
+  state.yaw = wrapAngle(euler.yaw);
+  state.roll = euler.roll;
+}
+
+function softenTowardLimit(angle: number, rate: number, limit: number): number {
+  const abs = Math.abs(angle);
+  const start = limit * 0.78;
+  if (abs <= start) return rate;
+  if (Math.sign(rate) !== Math.sign(angle) && angle !== 0) return rate;
+  const remain = clamp((limit - abs) / Math.max(limit - start, 1e-4), 0, 1);
+  return rate * remain * remain;
 }
 
 export function stepFlight(
@@ -96,6 +177,7 @@ export function stepFlight(
     ...state,
     position: { ...state.position },
     velocity: { ...state.velocity },
+    orientation: { ...state.orientation },
   };
 
   const pitchCmd = config.invertPitch ? -input.pitch : input.pitch;
@@ -107,36 +189,52 @@ export function stepFlight(
   const targetSpeed = config.minSpeed + next.throttle * (config.maxSpeed - config.minSpeed);
   next.airspeed = damp(next.airspeed, targetSpeed, 1.6, dt);
 
-  next.roll += rollCmd * config.rollRate * dt;
-  next.pitch += pitchCmd * config.pitchRate * dt;
-  next.yaw += yawCmd * config.yawRate * dt;
+  syncEuler(next);
 
-  // Coordinated turn: bank induces yaw.
-  next.yaw += Math.sin(next.roll) * 0.55 * dt;
-
+  const pitchActive = Math.abs(pitchCmd) >= CONTROL_NEUTRAL;
+  const rollActive = Math.abs(rollCmd) >= CONTROL_NEUTRAL;
+  const yawActive = Math.abs(yawCmd) >= CONTROL_NEUTRAL;
   const assisting = config.autoLevel || input.levelOut;
-  const rollNeutral = Math.abs(rollCmd) < 0.08;
-  const pitchNeutral = Math.abs(pitchCmd) < 0.08;
-  if (assisting && rollNeutral) {
-    next.roll = damp(next.roll, 0, input.levelOut ? 3.4 : 1.35, dt);
+
+  let targetPitchRate = pitchCmd * config.pitchRate;
+  let targetRollRate = rollCmd * config.rollRate;
+  let targetYawRate = yawCmd * config.yawRate;
+
+  // Coordinated turn: bank gently yaws the nose in the same direction.
+  targetYawRate += Math.sin(next.roll) * 0.36 * clamp(next.airspeed / 42, 0.65, 1.25);
+
+  if (assisting && !rollActive) {
+    targetRollRate += -next.roll * (input.levelOut ? 2.4 : 1.2);
   }
-  if (assisting && pitchNeutral) {
-    next.pitch = damp(next.pitch, 0.02, input.levelOut ? 2.8 : 0.9, dt);
+  if (assisting && !pitchActive) {
+    targetPitchRate += -(next.pitch - 0.015) * (input.levelOut ? 1.9 : 0.72);
+  }
+  if (assisting && !yawActive) {
+    targetYawRate += -next.yawRate * 0.35;
   }
 
-  next.roll = clamp(next.roll, -1.15, 1.15);
-  next.pitch = clamp(next.pitch, -0.72, 0.72);
-  next.yaw = wrapAngle(next.yaw);
+  targetPitchRate = softenTowardLimit(next.pitch, targetPitchRate, PITCH_LIMIT);
+  targetRollRate = softenTowardLimit(next.roll, targetRollRate, ROLL_LIMIT);
 
-  const lift = 2.4 + next.airspeed * 0.018;
-  const climb = Math.sin(next.pitch) * next.airspeed + lift * 0.08 - Math.abs(next.roll) * 1.6;
-  const cp = Math.cos(next.pitch);
-  const cy = Math.cos(next.yaw);
-  const sy = Math.sin(next.yaw);
+  next.pitchRate = damp(next.pitchRate, targetPitchRate, 8.4, dt);
+  next.rollRate = damp(next.rollRate, targetRollRate, 8.8, dt);
+  next.yawRate = damp(next.yawRate, targetYawRate, 7.2, dt);
 
-  next.velocity.x = sy * cp * next.airspeed;
-  next.velocity.z = -cy * cp * next.airspeed;
-  next.velocity.y = damp(next.velocity.y, climb, 3.2, dt);
+  next.orientation = integrateLocalRates(next.orientation, next.pitchRate, next.yawRate, next.rollRate, dt);
+  syncEuler(next);
+
+  if (Math.abs(next.pitch) > PITCH_LIMIT || Math.abs(next.roll) > ROLL_LIMIT) {
+    next.pitch = clamp(next.pitch, -PITCH_LIMIT, PITCH_LIMIT);
+    next.roll = clamp(next.roll, -ROLL_LIMIT, ROLL_LIMIT);
+    next.orientation = orientationFromEuler(next.pitch, next.yaw, next.roll);
+    if (Math.abs(next.pitch) >= PITCH_LIMIT - 1e-4) next.pitchRate *= 0.35;
+    if (Math.abs(next.roll) >= ROLL_LIMIT - 1e-4) next.rollRate *= 0.35;
+  }
+
+  const nose = forwardFromQuat(next.orientation);
+  next.velocity.x = nose.x * next.airspeed;
+  next.velocity.y = nose.y * next.airspeed;
+  next.velocity.z = nose.z * next.airspeed;
 
   next.position.x += next.velocity.x * dt;
   next.position.y += next.velocity.y * dt;
@@ -151,15 +249,24 @@ export function applyZenSafety(state: FlightState, surfaceY: number, clearance: 
   const cushion = surfaceY + clearance;
   if (state.position.y < cushion) {
     const t = clamp((cushion - state.position.y) / Math.max(clearance, 1), 0, 1);
-    state.pitch = damp(state.pitch, 0.18 + t * 0.22, 2.4 + t * 2.2, dt);
-    state.velocity.y = Math.max(state.velocity.y, 4 + t * 16);
-    state.position.y += (6 + t * 18) * dt;
-    state.roll = damp(state.roll, 0, 1.8, dt);
+    syncEuler(state);
+    state.pitch = damp(state.pitch, 0.16 + t * 0.18, 1.8 + t * 1.6, dt);
+    state.roll = damp(state.roll, 0, 1.6, dt);
+    state.orientation = orientationFromEuler(state.pitch, state.yaw, state.roll);
+    const nose = forwardFromQuat(state.orientation);
+    state.velocity.x = nose.x * state.airspeed;
+    state.velocity.z = nose.z * state.airspeed;
+    state.velocity.y = Math.max(nose.y * state.airspeed, 3.2 + t * 12);
+    state.position.y += (4 + t * 12) * dt;
+    syncEuler(state);
   }
   if (state.position.y < floor) {
     state.position.y = floor;
-    state.velocity.y = Math.max(state.velocity.y, 8);
-    state.pitch = Math.max(state.pitch, 0.16);
+    state.velocity.y = Math.max(state.velocity.y, 7);
+    syncEuler(state);
+    state.pitch = Math.max(state.pitch, 0.14);
+    state.orientation = orientationFromEuler(state.pitch, state.yaw, state.roll);
+    syncEuler(state);
   }
 }
 

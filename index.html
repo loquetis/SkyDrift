@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SkyDrift v1.0.0</title>
+    <title>SkyDrift v1.0.1</title>
     <link rel="stylesheet" href="/src/ui/styles.css" />
   </head>
   <body>
@@ -15,7 +15,7 @@
         <h1>SkyDrift</h1>
         <p class="tagline">Relaxing infinite flight over sunlit valleys, lakes, and alpine peaks.</p>
         <button id="btn-fly" class="primary" type="button">Fly</button>
-        <p class="hint">Press Enter or Gamepad A · v1.0.0</p>
+        <p class="hint">Press Enter or Gamepad A · v1.0.1</p>
       </div>
     </div>
 
@@ -26,6 +26,7 @@
           <div class="compass-caret"></div>
         </div>
         <div class="hud-badge" id="input-badge">Keyboard + Mouse</div>
+        <div class="hud-version">v1.0.1</div>
       </div>
       <div class="hud-bottom">
         <div class="readout">
@@ -46,7 +47,7 @@
         </div>
       </div>
       <div class="control-hints" id="control-hints">
-        Mouse yoke · Scroll throttle · C camera · T time · H HUD · Esc settings
+        Keyboard / gamepad flight · Enable mouse yoke in settings · C camera · Esc settings
       </div>
     </div>
 
@@ -68,8 +69,9 @@
             <label class="row"><span>Invert pitch</span><input id="set-invert" type="checkbox" /></label>
             <label class="row"><span>Auto-level assist</span><input id="set-autolevel" type="checkbox" /></label>
             <label class="row"><span>Pointer lock</span><input id="set-pointerlock" type="checkbox" /></label>
+            <label class="row"><span>Mouse steering</span><input id="set-mousesteer" type="checkbox" /></label>
             <label class="row"><span>Mouse sensitivity</span><input id="set-mouse-sens" type="range" min="0.3" max="2" step="0.05" /></label>
-            <label class="row"><span>Mouse deadzone</span><input id="set-mouse-dead" type="range" min="0" max="0.35" step="0.01" /></label>
+            <label class="row"><span>Mouse deadzone</span><input id="set-mouse-dead" type="range" min="0.08" max="0.4" step="0.01" /></label>
             <label class="row"><span>Controller sensitivity</span><input id="set-pad-sens" type="range" min="0.3" max="2" step="0.05" /></label>
             <label class="row"><span>Controller deadzone</span><input id="set-pad-dead" type="range" min="0.04" max="0.4" step="0.01" /></label>
             <label class="row"><span>Graphics</span>
@@ -126,9 +128,9 @@
               <div>
                 <h4>Keyboard + Mouse</h4>
                 <ul>
-                  <li>Mouse — virtual yoke steering</li>
+                  <li>Mouse yoke — opt-in (Settings)</li>
                   <li>Scroll — throttle</li>
-                  <li>W/S or arrows — pitch</li>
+                  <li>W/S or arrows — pitch (S / pull back climbs)</li>
                   <li>A/D or arrows — roll</li>
                   <li>Q/E — yaw</li>
                   <li>Shift/Ctrl or R/F — throttle</li>
@@ -142,7 +144,7 @@
         </div>
 
         <footer class="pause-footer">
-          <span>SkyDrift v1.0.0 · Infinite procedural skies</span>
+          <span>SkyDrift v1.0.1 · Infinite procedural skies</span>
           <button id="btn-quit" type="button">Quit</button>
         </footer>
       </div>

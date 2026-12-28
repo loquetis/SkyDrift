@@ -7,6 +7,7 @@ export interface GameSettings {
   invertPitch: boolean;
   autoLevel: boolean;
   pointerLock: boolean;
+  mouseSteer: boolean;
   mouseSensitivity: number;
   mouseDeadzone: number;
   padSensitivity: number;
@@ -37,8 +38,9 @@ export const DEFAULT_SETTINGS: GameSettings = {
   invertPitch: false,
   autoLevel: true,
   pointerLock: false,
+  mouseSteer: false,
   mouseSensitivity: 1,
-  mouseDeadzone: 0.08,
+  mouseDeadzone: 0.18,
   padSensitivity: 1,
   padDeadzone: 0.16,
   quality: "high",
@@ -78,8 +80,9 @@ export function sanitizeSettings(raw: Partial<GameSettings> | null | undefined):
     invertPitch: Boolean(src.invertPitch ?? DEFAULT_SETTINGS.invertPitch),
     autoLevel: src.autoLevel === undefined ? DEFAULT_SETTINGS.autoLevel : Boolean(src.autoLevel),
     pointerLock: Boolean(src.pointerLock ?? DEFAULT_SETTINGS.pointerLock),
+    mouseSteer: Boolean(src.mouseSteer ?? DEFAULT_SETTINGS.mouseSteer),
     mouseSensitivity: clampRange(src.mouseSensitivity, 0.3, 2, DEFAULT_SETTINGS.mouseSensitivity),
-    mouseDeadzone: clampRange(src.mouseDeadzone, 0, 0.35, DEFAULT_SETTINGS.mouseDeadzone),
+    mouseDeadzone: clampRange(src.mouseDeadzone, 0.08, 0.4, DEFAULT_SETTINGS.mouseDeadzone),
     padSensitivity: clampRange(src.padSensitivity, 0.3, 2, DEFAULT_SETTINGS.padSensitivity),
     padDeadzone: clampRange(src.padDeadzone, 0.04, 0.4, DEFAULT_SETTINGS.padDeadzone),
     quality,
@@ -119,7 +122,7 @@ export function randomSeed(): string {
   return out;
 }
 
-export const SETTINGS_KEY = "skydrift.settings.v1";
+export const SETTINGS_KEY = "skydrift.settings.v2";
 
 export function loadSettings(storage: Pick<Storage, "getItem"> | null): GameSettings {
   if (!storage) return { ...DEFAULT_SETTINGS };

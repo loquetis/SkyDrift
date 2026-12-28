@@ -66,6 +66,7 @@ export class Hud {
     const invert = input("set-invert");
     const autolevel = input("set-autolevel");
     const pointer = input("set-pointerlock");
+    const mouseSteer = input("set-mousesteer");
     const mouseSens = input("set-mouse-sens");
     const mouseDead = input("set-mouse-dead");
     const padSens = input("set-pad-sens");
@@ -84,6 +85,7 @@ export class Hud {
       invert.checked = settings.invertPitch;
       autolevel.checked = settings.autoLevel;
       pointer.checked = settings.pointerLock;
+      mouseSteer.checked = settings.mouseSteer;
       mouseSens.value = String(settings.mouseSensitivity);
       mouseDead.value = String(settings.mouseDeadzone);
       padSens.value = String(settings.padSensitivity);
@@ -103,6 +105,7 @@ export class Hud {
       settings.invertPitch = invert.checked;
       settings.autoLevel = autolevel.checked;
       settings.pointerLock = pointer.checked;
+      settings.mouseSteer = mouseSteer.checked;
       settings.mouseSensitivity = Number(mouseSens.value);
       settings.mouseDeadzone = Number(mouseDead.value);
       settings.padSensitivity = Number(padSens.value);
@@ -118,7 +121,7 @@ export class Hud {
       onChange(settings);
     };
 
-    for (const node of [invert, autolevel, pointer, mouseSens, mouseDead, padSens, padDead, quality, tod, cycle, seed, music, wind, style, mute]) {
+    for (const node of [invert, autolevel, pointer, mouseSteer, mouseSens, mouseDead, padSens, padDead, quality, tod, cycle, seed, music, wind, style, mute]) {
       node.addEventListener("input", emit);
       node.addEventListener("change", emit);
     }
