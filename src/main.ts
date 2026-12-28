@@ -1,0 +1,292 @@
+import * as THREE from "three";
+import { AudioEngine } from "./audio/AudioEngine";
+import { createFlightState, DEFAULT_PHYSICS, stepFlight, type FlightState } from "./core/physics";
+import { findScenicSpawn } from "./core/terrain";
+import {
+  loadSettings,
+  nextCamera,
+  nextTimeOfDay,
+  randomSeed,
+  saveSettings,
+  type GameSettings,
+} from "./core/settings";
+import { cycleLook, TIME_LOOKS, type TimeOfDayLook } from "./core/timeOfDay";
+import { Aircraft } from "./game/Aircraft";
+import { CameraRig } from "./game/CameraRig";
+import { InputManager } from "./game/Input";
+import { qualityProfile } from "./game/quality";
+import { World } from "./game/World";
+import { Hud } from "./ui/Hud";
+
+const canvas = document.getElementById("view") as HTMLCanvasElement;
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: true,
+  powerPreference: "high-performance",
+});
+renderer.setClearColor(0x8fb7d8, 1);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+
+const scene = new THREE.Scene();
+let settings: GameSettings = loadSettings(window.localStorage);
+let quality = qualityProfile(settings.quality, window.innerWidth);
+renderer.setPixelRatio(quality.pixelRatio);
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = quality.shadows;
+
+const world = new World(settings.worldSeed, quality, scene);
+scene.add(world.group);
+
+const aircraft = new Aircraft();
+scene.add(aircraft.group);
+scene.add(aircraft.getTrail());
+
+const rig = new CameraRig(window.innerWidth / window.innerHeight);
+const input = new InputManager(canvas);
+const hud = new Hud();
+const audio = new AudioEngine({
+  musicVolume: settings.musicVolume,
+  windVolume: settings.windVolume,
+  muted: settings.muted,
+  style: settings.soundscape,
+});
+input.setAudioUnlock(() => audio.unlock());
+
+let flight: FlightState = spawnFlight();
+let flying = false;
+let paused = false;
+let attractTime = 0;
+let cycleElapsed = 0;
+let last = performance.now();
+const tipL = new THREE.Vector3();
+const tipR = new THREE.Vector3();
+
+const demo = new URLSearchParams(window.location.search).get("demo");
+if (demo) applyDemo(demo);
+
+hud.bindSettings(
+  settings,
+  (next) => {
+    const qualityChanged = next.quality !== settings.quality;
+    const seedChanged = next.worldSeed !== settings.worldSeed;
+    settings = { ...next };
+    persist();
+    applySettings(qualityChanged, seedChanged);
+  },
+  () => {
+    settings.worldSeed = randomSeed();
+    persist();
+    applySettings(false, true);
+    hud.refreshSettings();
+  },
+  () => startFlying(),
+  () => {
+    if (window.skydrift) void window.skydrift.quit();
+    else window.close();
+  },
+);
+
+function persist(): void {
+  saveSettings(window.localStorage, settings);
+}
+
+function applySettings(qualityChanged: boolean, seedChanged: boolean): void {
+  audio.setMix({
+    musicVolume: settings.musicVolume,
+    windVolume: settings.windVolume,
+    muted: settings.muted,
+    style: settings.soundscape,
+  });
+  input.setPointerLock(settings.pointerLock && flying && !paused);
+  if (qualityChanged) {
+    quality = qualityProfile(settings.quality, window.innerWidth);
+    renderer.setPixelRatio(quality.pixelRatio);
+    renderer.shadowMap.enabled = quality.shadows;
+    world.setQuality(quality);
+  }
+  if (seedChanged) {
+    world.setSeed(settings.worldSeed);
+    flight = spawnFlight();
+  }
+}
+
+function spawnFlight(): FlightState {
+  const spawn = findScenicSpawn(world.field);
+  return createFlightState({
+    position: { x: spawn.x, y: spawn.y, z: spawn.z },
+    velocity: { x: 0, y: 0, z: -42 },
+    yaw: 0.35,
+    throttle: 0.55,
+    airspeed: 42,
+  });
+}
+
+function startFlying(): void {
+  audio.unlock();
+  flying = true;
+  paused = false;
+  hud.setTitleVisible(false);
+  hud.setPaused(false);
+  hud.bumpHints();
+  input.setPointerLock(settings.pointerLock);
+}
+
+function setPaused(next: boolean): void {
+  if (!flying) return;
+  paused = next;
+  hud.setPaused(paused);
+  input.setPointerLock(settings.pointerLock && flying && !paused);
+}
+
+function currentLook(dt: number): TimeOfDayLook {
+  if (settings.autoCycle) {
+    cycleElapsed += dt;
+    return cycleLook(cycleElapsed);
+  }
+  return TIME_LOOKS[settings.timeOfDay];
+}
+
+function applyDemo(mode: string): void {
+  flying = true;
+  hud.setTitleVisible(false);
+  if (mode === "sunset") settings.timeOfDay = "sunset";
+  if (mode === "night") settings.timeOfDay = "starlitNight";
+  if (mode === "horizon") settings.cameraMode = "horizon";
+  if (mode === "controls") {
+    paused = true;
+    hud.setPaused(true);
+  }
+  if (mode === "golden" || mode === "sunset" || mode === "night" || mode === "horizon") {
+    settings.cameraMode = mode === "horizon" ? "horizon" : "chase";
+  }
+}
+
+function syncAircraftMesh(): void {
+  aircraft.group.position.set(flight.position.x, flight.position.y, flight.position.z);
+  aircraft.group.rotation.order = "YXZ";
+  aircraft.group.rotation.y = flight.yaw;
+  aircraft.group.rotation.x = flight.pitch;
+  aircraft.group.rotation.z = -flight.roll;
+}
+
+function frame(now: number): void {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  attractTime += dt;
+
+  const sample = input.sample(settings, paused || !flying);
+  if (sample.confirm && !flying) startFlying();
+  if (sample.pause) {
+    if (!flying) startFlying();
+    else setPaused(!paused);
+  }
+  if (flying && !paused) {
+    if (sample.camera) settings.cameraMode = nextCamera(settings.cameraMode);
+    if (sample.timeOfDay) {
+      settings.timeOfDay = nextTimeOfDay(settings.timeOfDay);
+      settings.autoCycle = false;
+    }
+    if (sample.hud) settings.hudVisible = !settings.hudVisible;
+    if (sample.mute) settings.muted = !settings.muted;
+    if (sample.camera || sample.timeOfDay || sample.hud || sample.mute) persist();
+  }
+  if (sample.fullscreen) {
+    if (window.skydrift) void window.skydrift.toggleFullscreen();
+    else if (!document.fullscreenElement) void document.documentElement.requestFullscreen();
+    else void document.exitFullscreen();
+  }
+  if (sample.mute && (!flying || paused)) {
+    settings.muted = !settings.muted;
+    persist();
+    audio.setMix({
+      musicVolume: settings.musicVolume,
+      windVolume: settings.windVolume,
+      muted: settings.muted,
+      style: settings.soundscape,
+    });
+  }
+
+  const look = currentLook(paused ? 0 : dt);
+
+  if (!flying) {
+    flight.yaw += dt * 0.08;
+    flight.position.x += Math.sin(flight.yaw) * 18 * dt;
+    flight.position.z += -Math.cos(flight.yaw) * 18 * dt;
+    flight.position.y = world.surfaceY(flight.position.x, flight.position.z) + 52 + Math.sin(attractTime * 0.3) * 4;
+    aircraft.updateControls(0.02, Math.sin(attractTime * 0.4) * 0.18, 0);
+  } else if (!paused) {
+    const surface = world.surfaceY(flight.position.x, flight.position.z);
+    flight = stepFlight(
+      flight,
+      {
+        pitch: sample.pitch,
+        roll: sample.roll,
+        yaw: sample.yaw,
+        throttleDelta: sample.throttleDelta,
+        levelOut: sample.levelOut,
+      },
+      dt,
+      {
+        ...DEFAULT_PHYSICS,
+        autoLevel: settings.autoLevel,
+        invertPitch: settings.invertPitch,
+      },
+      surface,
+    );
+    aircraft.updateControls(sample.pitch, sample.roll, sample.yaw);
+  }
+
+  syncAircraftMesh();
+  aircraft.wingTips(tipL, tipR);
+  aircraft.updateTrail(Math.abs(flight.roll) > 0.28 || flight.boosting, tipL, tipR);
+
+  const attract = !flying;
+  rig.update(settings.cameraMode, aircraft.group, dt, sample.lookYaw, sample.lookPitch, attract);
+  world.update(rig.camera, aircraft.group.position, look, attractTime);
+
+  const fog = new THREE.Color(look.fog[0], look.fog[1], look.fog[2]);
+  scene.fog = new THREE.Fog(fog, look.fogNear, look.fogFar);
+  renderer.setClearColor(fog, 1);
+
+  audio.setMix({
+    musicVolume: settings.musicVolume,
+    windVolume: settings.windVolume,
+    muted: settings.muted,
+    style: settings.soundscape,
+  });
+  audio.update(dt, {
+    altitude: flight.position.y,
+    airspeed: flight.airspeed,
+    bank: flight.roll,
+    night: look.night,
+    paused: paused || !flying,
+  });
+
+  hud.update({
+    altitude: flight.position.y,
+    airspeed: flight.airspeed,
+    throttle: flight.throttle,
+    yaw: flight.yaw,
+    timeOfDay: look.id,
+    camera: settings.cameraMode,
+    usingGamepad: sample.usingGamepad,
+    gamepadName: sample.gamepadName,
+    hudVisible: settings.hudVisible,
+    flying,
+  });
+
+  renderer.render(scene, rig.camera);
+  requestAnimationFrame(frame);
+}
+
+window.addEventListener("resize", () => {
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  rig.resize(window.innerWidth / window.innerHeight);
+});
+
+applySettings(false, false);
+hud.setTitleVisible(!flying);
+hud.setPaused(paused);
+requestAnimationFrame(frame);
