@@ -11,7 +11,7 @@ function createWindow(): BrowserWindow {
     minWidth: 1024,
     minHeight: 640,
     backgroundColor: "#152033",
-    title: "SkyDrift v1.0.0",
+    title: "SkyDrift v1.0.1",
     autoHideMenuBar: true,
     show: false,
     webPreferences: {

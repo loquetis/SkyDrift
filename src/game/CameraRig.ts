@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { CameraMode } from "../core/settings";
+import { CHASE_LOOK, CHASE_OFFSET, HORIZON_LOOK, HORIZON_OFFSET } from "../core/cameraMath";
 
 export class CameraRig {
   readonly camera: THREE.PerspectiveCamera;
@@ -19,7 +20,7 @@ export class CameraRig {
   }
 
   snapTo(aircraft: THREE.Object3D): void {
-    this.offset.set(0, 4.2, 16);
+    this.offset.set(CHASE_OFFSET.x, CHASE_OFFSET.y, CHASE_OFFSET.z);
     aircraft.localToWorld(this.offset);
     this.chasePos.copy(this.offset);
     this.camera.position.copy(this.chasePos);
@@ -46,10 +47,10 @@ export class CameraRig {
     const extraPitch = attract ? 0.04 : this.lookPitch;
 
     if (mode === "horizon") {
-      this.offset.set(0, 0.58, -3.45);
+      this.offset.set(HORIZON_OFFSET.x, HORIZON_OFFSET.y, HORIZON_OFFSET.z);
       aircraft.localToWorld(this.offset);
       this.camera.position.copy(this.offset);
-      this.tmp.set(extraYaw * 8, 0.35 + extraPitch * 6, -22);
+      this.tmp.set(extraYaw * 8, HORIZON_LOOK.y + extraPitch * 6, HORIZON_LOOK.z);
       aircraft.localToWorld(this.tmp);
       this.camera.lookAt(this.tmp);
       this.camera.fov = 70;
@@ -72,7 +73,7 @@ export class CameraRig {
       return;
     }
 
-    this.offset.set(extraYaw * 5, 4.4 + extraPitch * 2.4, 16.5);
+    this.offset.set(extraYaw * 5, CHASE_OFFSET.y + extraPitch * 2.4, CHASE_OFFSET.z);
     aircraft.localToWorld(this.offset);
     this.desired.copy(this.offset);
     if (!this.ready || this.chasePos.distanceTo(this.desired) > 48) {
@@ -83,7 +84,7 @@ export class CameraRig {
     this.chasePos.lerp(this.desired, follow);
     this.camera.position.copy(this.chasePos);
     this.look.copy(aircraft.position);
-    this.tmp.set(0, 0.6, -10);
+    this.tmp.set(CHASE_LOOK.x, CHASE_LOOK.y, CHASE_LOOK.z);
     aircraft.localToWorld(this.tmp);
     this.look.lerp(this.tmp, 0.35);
     this.camera.lookAt(this.look);

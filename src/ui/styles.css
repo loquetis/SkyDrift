@@ -76,6 +76,18 @@ button.primary {
   justify-content: space-between;
 }
 .hud-top, .hud-bottom { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.hud-version {
+  position: absolute;
+  top: 58px;
+  right: 22px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  background: rgba(10, 16, 24, 0.28);
+  border: 1px solid var(--stroke);
+  border-radius: 999px;
+  padding: 4px 10px;
+}
 .hud-bottom { align-items: flex-end; }
 .compass {
   width: min(420px, 56vw);
