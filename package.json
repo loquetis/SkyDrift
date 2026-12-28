@@ -1,0 +1,74 @@
+{
+  "name": "skydrift",
+  "productName": "SkyDrift",
+  "version": "1.0.0",
+  "description": "Relaxing 3D Windows PC flight game with procedurally generated sky and scenery, gamepad + keyboard/mouse controls, and adaptive ambient music.",
+  "author": "SkyDrift",
+  "license": "MIT",
+  "main": "dist-electron/main.js",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.electron.json",
+    "test": "vitest run",
+    "build": "npm run typecheck && vite build && tsc -p tsconfig.electron.json",
+    "preview": "vite preview",
+    "start": "electron .",
+    "dist:win": "npm run build && electron-builder --win --x64"
+  },
+  "build": {
+    "appId": "com.skydrift.game",
+    "productName": "SkyDrift",
+    "copyright": "Copyright © 2026 SkyDrift",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "SkyDrift",
+      "artifactName": "SkyDrift-${version}-x64-setup.${ext}"
+    },
+    "portable": {
+      "artifactName": "SkyDrift-${version}-x64-portable.${ext}"
+    }
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

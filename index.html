@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SkyDrift v1.0.0</title>
+    <link rel="stylesheet" href="/src/ui/styles.css" />
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+
+    <div id="title-overlay" class="overlay title-overlay">
+      <div class="glass title-card">
+        <p class="eyebrow">A quiet sky, endlessly unfolding</p>
+        <h1>SkyDrift</h1>
+        <p class="tagline">Relaxing infinite flight over sunlit valleys, lakes, and alpine peaks.</p>
+        <button id="btn-fly" class="primary" type="button">Fly</button>
+        <p class="hint">Press Enter or Gamepad A · v1.0.0</p>
+      </div>
+    </div>
+
+    <div id="hud" class="hud hidden">
+      <div class="hud-top">
+        <div class="compass" id="compass">
+          <div class="compass-ribbon" id="compass-ribbon"></div>
+          <div class="compass-caret"></div>
+        </div>
+        <div class="hud-badge" id="input-badge">Keyboard + Mouse</div>
+      </div>
+      <div class="hud-bottom">
+        <div class="readout">
+          <span class="label">Altitude</span>
+          <span class="value" id="hud-alt">0 m</span>
+        </div>
+        <div class="readout">
+          <span class="label">Airspeed</span>
+          <span class="value" id="hud-spd">0 kt</span>
+        </div>
+        <div class="readout">
+          <span class="label">Throttle</span>
+          <span class="value" id="hud-thr">0%</span>
+        </div>
+        <div class="readout">
+          <span class="label">Time</span>
+          <span class="value" id="hud-tod">Golden Hour</span>
+        </div>
+      </div>
+      <div class="control-hints" id="control-hints">
+        Mouse yoke · Scroll throttle · C camera · T time · H HUD · Esc settings
+      </div>
+    </div>
+
+    <div id="reticle" class="reticle hidden"></div>
+
+    <div id="pause-overlay" class="overlay pause-overlay hidden">
+      <div class="glass pause-card">
+        <header class="pause-header">
+          <div>
+            <p class="eyebrow">Paused</p>
+            <h2>SkyDrift Settings</h2>
+          </div>
+          <button id="btn-resume" class="primary" type="button">Resume</button>
+        </header>
+
+        <div class="pause-grid">
+          <section>
+            <h3>Flight</h3>
+            <label class="row"><span>Invert pitch</span><input id="set-invert" type="checkbox" /></label>
+            <label class="row"><span>Auto-level assist</span><input id="set-autolevel" type="checkbox" /></label>
+            <label class="row"><span>Pointer lock</span><input id="set-pointerlock" type="checkbox" /></label>
+            <label class="row"><span>Mouse sensitivity</span><input id="set-mouse-sens" type="range" min="0.3" max="2" step="0.05" /></label>
+            <label class="row"><span>Mouse deadzone</span><input id="set-mouse-dead" type="range" min="0" max="0.35" step="0.01" /></label>
+            <label class="row"><span>Controller sensitivity</span><input id="set-pad-sens" type="range" min="0.3" max="2" step="0.05" /></label>
+            <label class="row"><span>Controller deadzone</span><input id="set-pad-dead" type="range" min="0.04" max="0.4" step="0.01" /></label>
+            <label class="row"><span>Graphics</span>
+              <select id="set-quality">
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+              </select>
+            </label>
+            <label class="row"><span>Time of day</span>
+              <select id="set-tod">
+                <option value="goldenHour">Golden Hour</option>
+                <option value="morningMist">Morning Mist</option>
+                <option value="highNoon">High Noon</option>
+                <option value="sunset">Sunset</option>
+                <option value="starlitNight">Starlit Night</option>
+              </select>
+            </label>
+            <label class="row"><span>Slow day cycle</span><input id="set-cycle" type="checkbox" /></label>
+            <label class="row seed-row"><span>World seed</span><input id="set-seed" type="text" maxlength="32" /></label>
+            <button id="btn-new-world" type="button">New World</button>
+          </section>
+
+          <section>
+            <h3>Audio</h3>
+            <label class="row"><span>Music volume</span><input id="set-music" type="range" min="0" max="1" step="0.01" /></label>
+            <label class="row"><span>Wind volume</span><input id="set-wind" type="range" min="0" max="1" step="0.01" /></label>
+            <label class="row"><span>Soundscape</span>
+              <select id="set-style">
+                <option value="serenePads">Serene Pads</option>
+                <option value="pianoDrift">Piano Drift</option>
+                <option value="pureWind">Pure Wind</option>
+              </select>
+            </label>
+            <label class="row"><span>Mute</span><input id="set-mute" type="checkbox" /></label>
+            <label class="row"><span>Fullscreen</span><input id="set-fullscreen" type="checkbox" /></label>
+
+            <h3>Controls</h3>
+            <div class="controls-guide">
+              <div>
+                <h4>Gamepad</h4>
+                <ul>
+                  <li>Left stick — pitch &amp; roll</li>
+                  <li>Right stick — look around</li>
+                  <li>RT / LT — throttle up / down</li>
+                  <li>RB / LB — yaw right / left</li>
+                  <li>A — gentle level-out</li>
+                  <li>Y — cycle camera</li>
+                  <li>B — cycle time of day</li>
+                  <li>X — toggle HUD</li>
+                  <li>Start — pause &amp; settings</li>
+                </ul>
+              </div>
+              <div>
+                <h4>Keyboard + Mouse</h4>
+                <ul>
+                  <li>Mouse — virtual yoke steering</li>
+                  <li>Scroll — throttle</li>
+                  <li>W/S or arrows — pitch</li>
+                  <li>A/D or arrows — roll</li>
+                  <li>Q/E — yaw</li>
+                  <li>Shift/Ctrl or R/F — throttle</li>
+                  <li>Space — auto-level</li>
+                  <li>C camera · T time · H HUD · M mute</li>
+                  <li>F11 fullscreen · Esc/P settings</li>
+                </ul>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <footer class="pause-footer">
+          <span>SkyDrift v1.0.0 · Infinite procedural skies</span>
+          <button id="btn-quit" type="button">Quit</button>
+        </footer>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
