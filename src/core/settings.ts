@@ -1,4 +1,4 @@
-export type GraphicsQuality = "low" | "medium" | "high";
+export type GraphicsQuality = "low" | "medium" | "high" | "ultra";
 export type TimeOfDayId = "goldenHour" | "morningMist" | "highNoon" | "sunset" | "starlitNight";
 export type SoundscapeStyle = "serenePads" | "pianoDrift" | "pureWind";
 export type CameraMode = "chase" | "horizon" | "wing";
@@ -63,7 +63,9 @@ export function clamp01(value: number): number {
 export function sanitizeSettings(raw: Partial<GameSettings> | null | undefined): GameSettings {
   const src = raw ?? {};
   const quality: GraphicsQuality =
-    src.quality === "low" || src.quality === "medium" || src.quality === "high" ? src.quality : DEFAULT_SETTINGS.quality;
+    src.quality === "low" || src.quality === "medium" || src.quality === "high" || src.quality === "ultra"
+      ? src.quality
+      : DEFAULT_SETTINGS.quality;
   const timeOfDay = TIME_OF_DAY_ORDER.includes(src.timeOfDay as TimeOfDayId)
     ? (src.timeOfDay as TimeOfDayId)
     : DEFAULT_SETTINGS.timeOfDay;
@@ -162,6 +164,6 @@ export function cameraLabel(id: CameraMode): string {
     case "horizon":
       return "Horizon Cam";
     case "wing":
-      return "Wing Cam";
+      return "Side Cam";
   }
 }

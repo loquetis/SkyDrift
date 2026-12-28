@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SkyDrift v1.0.1</title>
+    <title>SkyDrift v1.1.0</title>
     <link rel="stylesheet" href="/src/ui/styles.css" />
   </head>
   <body>
@@ -13,9 +13,9 @@
       <div class="glass title-card">
         <p class="eyebrow">A quiet sky, endlessly unfolding</p>
         <h1>SkyDrift</h1>
-        <p class="tagline">Relaxing infinite flight over sunlit valleys, lakes, and alpine peaks.</p>
+        <p class="tagline">Relaxing infinite flight as a sky traveler over sunlit valleys, lakes, and alpine peaks.</p>
         <button id="btn-fly" class="primary" type="button">Fly</button>
-        <p class="hint">Press Enter or Gamepad A · v1.0.1</p>
+        <p class="hint">Press Enter or Gamepad A · v1.1.0</p>
       </div>
     </div>
 
@@ -26,7 +26,7 @@
           <div class="compass-caret"></div>
         </div>
         <div class="hud-badge" id="input-badge">Keyboard + Mouse</div>
-        <div class="hud-version">v1.0.1</div>
+        <div class="hud-version">v1.1.0</div>
       </div>
       <div class="hud-bottom">
         <div class="readout">
@@ -34,11 +34,11 @@
           <span class="value" id="hud-alt">0 m</span>
         </div>
         <div class="readout">
-          <span class="label">Airspeed</span>
+          <span class="label">Speed</span>
           <span class="value" id="hud-spd">0 kt</span>
         </div>
         <div class="readout">
-          <span class="label">Throttle</span>
+          <span class="label">Flying speed</span>
           <span class="value" id="hud-thr">0%</span>
         </div>
         <div class="readout">
@@ -79,6 +79,7 @@
                 <option value="low">Low</option>
                 <option value="medium">Medium</option>
                 <option value="high">High</option>
+                <option value="ultra">Ultra</option>
               </select>
             </label>
             <label class="row"><span>Time of day</span>
@@ -116,7 +117,7 @@
                 <ul>
                   <li>Left stick — pitch &amp; roll</li>
                   <li>Right stick — look around</li>
-                  <li>RT / LT — throttle up / down</li>
+                  <li>RT / LT — flying speed up / down</li>
                   <li>RB / LB — yaw right / left</li>
                   <li>A — gentle level-out</li>
                   <li>Y — cycle camera</li>
@@ -129,11 +130,11 @@
                 <h4>Keyboard + Mouse</h4>
                 <ul>
                   <li>Mouse yoke — opt-in (Settings)</li>
-                  <li>Scroll — throttle</li>
+                  <li>Scroll — flying speed</li>
                   <li>W/S or arrows — pitch (S / pull back climbs)</li>
                   <li>A/D or arrows — roll</li>
                   <li>Q/E — yaw</li>
-                  <li>Shift/Ctrl or R/F — throttle</li>
+                  <li>Shift/Ctrl or R/F — flying speed</li>
                   <li>Space — auto-level</li>
                   <li>C camera · T time · H HUD · M mute</li>
                   <li>F11 fullscreen · Esc/P settings</li>
@@ -144,7 +145,7 @@
         </div>
 
         <footer class="pause-footer">
-          <span>SkyDrift v1.0.1 · Infinite procedural skies</span>
+          <span>SkyDrift v1.1.0 · Infinite procedural skies</span>
           <button id="btn-quit" type="button">Quit</button>
         </footer>
       </div>

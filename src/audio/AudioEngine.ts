@@ -45,9 +45,9 @@ export class AudioEngine {
     this.padFilter.type = "lowpass";
     this.padFilter.frequency.value = 1400;
     this.windFilter = this.ctx.createBiquadFilter();
-    this.windFilter.type = "bandpass";
-    this.windFilter.frequency.value = 680;
-    this.windFilter.Q.value = 0.7;
+    this.windFilter.type = "lowpass";
+    this.windFilter.frequency.value = 1400;
+    this.windFilter.Q.value = 0.4;
 
     const delay = this.ctx.createDelay(1.8);
     delay.delayTime.value = 0.42;
@@ -82,7 +82,7 @@ export class AudioEngine {
   update(dt: number, params: AdaptiveAudioParams): void {
     if (!this.started || !this.ctx || !this.padFilter || !this.windFilter || !this.windGain) return;
     this.padFilter.frequency.setTargetAtTime(padCutoffHz(params), this.ctx.currentTime, 0.4);
-    this.windFilter.frequency.setTargetAtTime(520 + params.airspeed * 8, this.ctx.currentTime, 0.25);
+    this.windFilter.frequency.setTargetAtTime(900 + params.airspeed * 18, this.ctx.currentTime, 0.35);
     const winds = applyMute(this.mix);
     const wind = windGainForStyle(this.style, winds.wind) * windIntensity(params);
     this.windGain.gain.setTargetAtTime(wind, this.ctx.currentTime, 0.2);
@@ -140,11 +140,20 @@ export class AudioEngine {
     if (!this.ctx || !this.windFilter) return;
     const buffer = this.ctx.createBuffer(1, this.ctx.sampleRate * 2, this.ctx.sampleRate);
     const data = buffer.getChannelData(0);
-    for (let i = 0; i < data.length; i += 1) data[i] = Math.random() * 2 - 1;
+    let last = 0;
+    for (let i = 0; i < data.length; i += 1) {
+      const white = Math.random() * 2 - 1;
+      last = last * 0.86 + white * 0.14;
+      data[i] = last;
+    }
     const src = this.ctx.createBufferSource();
     src.buffer = buffer;
     src.loop = true;
-    src.connect(this.windFilter);
+    const highpass = this.ctx.createBiquadFilter();
+    highpass.type = "highpass";
+    highpass.frequency.value = 180;
+    src.connect(highpass);
+    highpass.connect(this.windFilter);
     src.start();
   }
 

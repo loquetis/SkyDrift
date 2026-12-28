@@ -1,4 +1,8 @@
 import * as THREE from "three";
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { AudioEngine } from "./audio/AudioEngine";
 import { createFlightState, DEFAULT_PHYSICS, stepFlight, type FlightState } from "./core/physics";
 import { findScenicSpawn } from "./core/terrain";
@@ -11,8 +15,8 @@ import {
   type GameSettings,
 } from "./core/settings";
 import { cycleLook, TIME_LOOKS, type TimeOfDayLook } from "./core/timeOfDay";
-import { Aircraft } from "./game/Aircraft";
 import { CameraRig } from "./game/CameraRig";
+import { Flyer } from "./game/Flyer";
 import { InputManager } from "./game/Input";
 import { qualityProfile } from "./game/quality";
 import { World } from "./game/World";
@@ -27,7 +31,9 @@ const renderer = new THREE.WebGLRenderer({
 renderer.setClearColor(0x8fb7d8, 1);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
+renderer.toneMappingExposure = 1.08;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
 let settings: GameSettings = loadSettings(window.localStorage);
@@ -39,9 +45,8 @@ renderer.shadowMap.enabled = quality.shadows;
 const world = new World(settings.worldSeed, quality, scene);
 scene.add(world.group);
 
-const aircraft = new Aircraft();
-scene.add(aircraft.group);
-scene.add(aircraft.getTrail());
+const flyer = new Flyer();
+scene.add(flyer.group);
 
 const rig = new CameraRig(window.innerWidth / window.innerHeight);
 const input = new InputManager(canvas);
@@ -54,15 +59,13 @@ const audio = new AudioEngine({
 });
 input.setAudioUnlock(() => audio.unlock());
 
+let composer = makeComposer();
 let flight: FlightState = spawnFlight();
 let flying = false;
 let paused = false;
 let attractTime = 0;
 let cycleElapsed = 0;
 let last = performance.now();
-const tipL = new THREE.Vector3();
-const tipR = new THREE.Vector3();
-
 const demo = new URLSearchParams(window.location.search).get("demo");
 if (demo) applyDemo(demo);
 
@@ -92,6 +95,17 @@ function persist(): void {
   saveSettings(window.localStorage, settings);
 }
 
+function makeComposer(): EffectComposer {
+  const next = new EffectComposer(renderer);
+  next.addPass(new RenderPass(scene, rig.camera));
+  if (quality.bloom) {
+    next.addPass(new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.18, 0.55, 0.88));
+  }
+  next.addPass(new OutputPass());
+  next.setSize(window.innerWidth, window.innerHeight);
+  return next;
+}
+
 function applySettings(qualityChanged: boolean, seedChanged: boolean): void {
   audio.setMix({
     musicVolume: settings.musicVolume,
@@ -105,6 +119,7 @@ function applySettings(qualityChanged: boolean, seedChanged: boolean): void {
     renderer.setPixelRatio(quality.pixelRatio);
     renderer.shadowMap.enabled = quality.shadows;
     world.setQuality(quality);
+    composer = makeComposer();
   }
   if (seedChanged) {
     world.setSeed(settings.worldSeed);
@@ -165,9 +180,9 @@ function applyDemo(mode: string): void {
   }
 }
 
-function syncAircraftMesh(): void {
-  aircraft.group.position.set(flight.position.x, flight.position.y, flight.position.z);
-  aircraft.group.quaternion.set(flight.orientation.x, flight.orientation.y, flight.orientation.z, flight.orientation.w);
+function syncFlyerMesh(): void {
+  flyer.group.position.set(flight.position.x, flight.position.y, flight.position.z);
+  flyer.group.quaternion.set(flight.orientation.x, flight.orientation.y, flight.orientation.z, flight.orientation.w);
 }
 
 function frame(now: number): void {
@@ -218,7 +233,7 @@ function frame(now: number): void {
       world.surfaceY(flight.position.x, flight.position.z),
     );
     flight.position.y = world.surfaceY(flight.position.x, flight.position.z) + 52 + Math.sin(attractTime * 0.3) * 4;
-    aircraft.updateControls(0.02, Math.sin(attractTime * 0.4) * 0.18, 0);
+    flyer.updatePose(0.02, Math.sin(attractTime * 0.4) * 0.18, 0, attractTime, flight.airspeed);
   } else if (!paused) {
     const surface = world.surfaceY(flight.position.x, flight.position.z);
     flight = stepFlight(
@@ -238,16 +253,13 @@ function frame(now: number): void {
       },
       surface,
     );
-    aircraft.updateControls(sample.pitch, sample.roll, sample.yaw);
+    flyer.updatePose(flight.pitch, flight.roll, sample.yaw, attractTime, flight.airspeed);
   }
 
-  syncAircraftMesh();
-  aircraft.wingTips(tipL, tipR);
-  aircraft.updateTrail(Math.abs(flight.roll) > 0.28 || flight.boosting, tipL, tipR);
-
+  syncFlyerMesh();
   const attract = !flying;
-  rig.update(settings.cameraMode, aircraft.group, dt, sample.lookYaw, sample.lookPitch, attract);
-  world.update(rig.camera, aircraft.group.position, look, attractTime);
+  rig.update(settings.cameraMode, flyer.group, dt, sample.lookYaw, sample.lookPitch, attract);
+  world.update(rig.camera, flyer.group.position, look, attractTime);
 
   const fog = new THREE.Color(look.fog[0], look.fog[1], look.fog[2]);
   scene.fog = new THREE.Fog(fog, look.fogNear, look.fogFar);
@@ -280,13 +292,15 @@ function frame(now: number): void {
     flying,
   });
 
-  renderer.render(scene, rig.camera);
+  if (quality.bloom) composer.render();
+  else renderer.render(scene, rig.camera);
   requestAnimationFrame(frame);
 }
 
 window.addEventListener("resize", () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
   rig.resize(window.innerWidth / window.innerHeight);
+  composer.setSize(window.innerWidth, window.innerHeight);
 });
 
 applySettings(false, false);

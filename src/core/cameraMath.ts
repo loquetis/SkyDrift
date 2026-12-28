@@ -1,9 +1,10 @@
 import { dot, forwardFromQuat, localToWorld, normalize, sub, type Quat, type Vec3 } from "./quat";
 
-export const CHASE_OFFSET: Vec3 = { x: 0, y: 4.4, z: 16.5 };
-export const CHASE_LOOK: Vec3 = { x: 0, y: 0.6, z: -10 };
-export const HORIZON_OFFSET: Vec3 = { x: 0, y: 0.58, z: -3.45 };
-export const HORIZON_LOOK: Vec3 = { x: 0, y: 0.35, z: -22 };
+export const CHASE_OFFSET: Vec3 = { x: 0, y: 1.35, z: 5.8 };
+export const CHASE_LOOK: Vec3 = { x: 0, y: 0.1, z: -2.4 };
+export const HORIZON_OFFSET: Vec3 = { x: 0, y: 0.18, z: -2.35 };
+export const HORIZON_LOOK: Vec3 = { x: 0, y: 0.04, z: -8 };
+export const SIDE_OFFSET: Vec3 = { x: 3.6, y: 0.7, z: 0.8 };
 
 export interface CameraPose {
   position: Vec3;

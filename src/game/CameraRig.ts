@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { CameraMode } from "../core/settings";
-import { CHASE_LOOK, CHASE_OFFSET, HORIZON_LOOK, HORIZON_OFFSET } from "../core/cameraMath";
+import { CHASE_LOOK, CHASE_OFFSET, HORIZON_LOOK, HORIZON_OFFSET, SIDE_OFFSET } from "../core/cameraMath";
 
 export class CameraRig {
   readonly camera: THREE.PerspectiveCamera;
@@ -48,19 +48,20 @@ export class CameraRig {
 
     if (mode === "horizon") {
       this.offset.set(HORIZON_OFFSET.x, HORIZON_OFFSET.y, HORIZON_OFFSET.z);
-      aircraft.localToWorld(this.offset);
-      this.camera.position.copy(this.offset);
+      this.offset.applyQuaternion(aircraft.quaternion);
+      this.camera.position.copy(aircraft.position).add(this.offset);
       this.tmp.set(extraYaw * 8, HORIZON_LOOK.y + extraPitch * 6, HORIZON_LOOK.z);
-      aircraft.localToWorld(this.tmp);
-      this.camera.lookAt(this.tmp);
+      this.tmp.applyQuaternion(aircraft.quaternion);
+      this.camera.lookAt(this.tmp.add(aircraft.position));
       this.camera.fov = 70;
       this.camera.updateProjectionMatrix();
       return;
     }
 
     if (mode === "wing") {
-      this.offset.set(7.2, 1.4, 2.2);
-      aircraft.localToWorld(this.offset);
+      this.offset.set(SIDE_OFFSET.x, SIDE_OFFSET.y, SIDE_OFFSET.z);
+      this.offset.applyQuaternion(aircraft.quaternion);
+      this.offset.add(aircraft.position);
       this.desired.copy(this.offset);
       this.chasePos.lerp(this.desired, 1 - Math.exp(-4.5 * dt));
       this.camera.position.copy(this.chasePos);
@@ -74,8 +75,8 @@ export class CameraRig {
     }
 
     this.offset.set(extraYaw * 5, CHASE_OFFSET.y + extraPitch * 2.4, CHASE_OFFSET.z);
-    aircraft.localToWorld(this.offset);
-    this.desired.copy(this.offset);
+    this.offset.applyQuaternion(aircraft.quaternion);
+    this.desired.copy(aircraft.position).add(this.offset);
     if (!this.ready || this.chasePos.distanceTo(this.desired) > 48) {
       this.chasePos.copy(this.desired);
       this.ready = true;
@@ -85,8 +86,8 @@ export class CameraRig {
     this.camera.position.copy(this.chasePos);
     this.look.copy(aircraft.position);
     this.tmp.set(CHASE_LOOK.x, CHASE_LOOK.y, CHASE_LOOK.z);
-    aircraft.localToWorld(this.tmp);
-    this.look.lerp(this.tmp, 0.35);
+    this.tmp.applyQuaternion(aircraft.quaternion);
+    this.look.add(this.tmp.multiplyScalar(0.35));
     this.camera.lookAt(this.look);
     this.camera.fov = 62;
     this.camera.updateProjectionMatrix();

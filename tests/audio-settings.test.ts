@@ -34,7 +34,7 @@ describe("audio and settings state", () => {
       mouseSensitivity: 9,
       padDeadzone: 0.01,
       worldSeed: "  misty-vale  ",
-      quality: "ultra" as never,
+      quality: "cinematic" as never,
     });
     expect(clean.musicVolume).toBe(1);
     expect(clean.windVolume).toBe(0);

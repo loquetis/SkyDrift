@@ -44,7 +44,7 @@ export function windIntensity(params: AdaptiveAudioParams): number {
   const speed = clamp01((params.airspeed - 24) / 52);
   const bank = clamp01(Math.abs(params.bank) / 1.1);
   const pause = params.paused ? 0.28 : 1;
-  return clamp01((0.22 + speed * 0.7 + bank * 0.18) * pause);
+  return clamp01((0.16 + speed * 0.62 + bank * 0.1) * pause);
 }
 
 export function padBrightness(params: AdaptiveAudioParams): number {

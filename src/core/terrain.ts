@@ -114,15 +114,15 @@ export function biomeColor(biome: BiomeId, moisture: number, height: number): [n
     case "coast":
       return [0.78, 0.7, 0.48];
     case "meadow":
-      return [0.34 + wet * 0.06, 0.62 + wet * 0.08, 0.28];
+      return [0.38 + wet * 0.08, 0.66 + wet * 0.1, 0.26];
     case "pine":
-      return [0.16, 0.42 + wet * 0.08, 0.22];
+      return [0.18, 0.46 + wet * 0.1, 0.2];
     case "canyon":
-      return [0.72, 0.46, 0.28];
+      return [0.7, 0.44, 0.26];
     case "highland":
-      return [0.28, 0.4, 0.26];
+      return [0.32, 0.44, 0.24];
     case "alpine":
-      return [0.46, 0.46, 0.44];
+      return [0.5, 0.5, 0.48];
     case "snow": {
       const t = Math.min(1, (height - 132) / 40);
       return [0.78 + t * 0.16, 0.82 + t * 0.12, 0.86 + t * 0.1];
