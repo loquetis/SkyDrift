@@ -10,6 +10,8 @@ export interface FrameInput {
   lookYaw: number;
   lookPitch: number;
   levelOut: boolean;
+  trickRoll: number;
+  trickFlip: boolean;
   camera: boolean;
   timeOfDay: boolean;
   hud: boolean;
@@ -28,6 +30,9 @@ interface ButtonEdge {
   pause: boolean;
   confirm: boolean;
   level: boolean;
+  trickLeft: boolean;
+  trickRight: boolean;
+  trickFlip: boolean;
 }
 
 export class InputManager {
@@ -45,6 +50,9 @@ export class InputManager {
     pause: false,
     confirm: false,
     level: false,
+    trickLeft: false,
+    trickRight: false,
+    trickFlip: false,
   };
   private prevPad: ButtonEdge = { ...this.edges };
   private gamepadName: string | null = null;
@@ -97,6 +105,8 @@ export class InputManager {
       lookYaw: paused ? 0 : lookYaw,
       lookPitch: paused ? 0 : lookPitch,
       levelOut: !paused && (kb.levelOut || pad.levelOut),
+      trickRoll: paused ? 0 : (this.consume("trickLeft") || pad.trickLeft ? -1 : 0) + (this.consume("trickRight") || pad.trickRight ? 1 : 0),
+      trickFlip: !paused && (this.consume("trickFlip") || pad.trickFlip),
       camera: this.consume("camera") || pad.cameraPressed,
       timeOfDay: this.consume("timeOfDay") || pad.timePressed,
       hud: this.consume("hud") || pad.hudPressed,
@@ -143,10 +153,10 @@ export class InputManager {
     const roll =
       (this.keys.has("KeyD") || this.keys.has("ArrowRight") ? 1 : 0) -
       (this.keys.has("KeyA") || this.keys.has("ArrowLeft") ? 1 : 0);
-    const yaw = (this.keys.has("KeyE") ? 1 : 0) - (this.keys.has("KeyQ") ? 1 : 0);
+    const yaw = (this.keys.has("KeyX") ? 1 : 0) - (this.keys.has("KeyZ") ? 1 : 0);
     const throttleDelta =
-      (this.keys.has("ShiftLeft") || this.keys.has("ShiftRight") || this.keys.has("KeyR") ? 0.7 : 0) -
-      (this.keys.has("ControlLeft") || this.keys.has("ControlRight") || this.keys.has("KeyF") ? 0.7 : 0);
+      (this.keys.has("ShiftLeft") || this.keys.has("ShiftRight") ? 0.55 : 0) -
+      (this.keys.has("ControlLeft") || this.keys.has("ControlRight") || this.keys.has("KeyF") ? 0.55 : 0);
     return {
       pitch,
       roll,
@@ -186,6 +196,9 @@ export class InputManager {
     lookPitch: number;
     levelOut: boolean;
     cameraPressed: boolean;
+    trickLeft: boolean;
+    trickRight: boolean;
+    trickFlip: boolean;
     timePressed: boolean;
     hudPressed: boolean;
     pausePressed: boolean;
@@ -210,6 +223,9 @@ export class InputManager {
         lookPitch: 0,
         levelOut: false,
         cameraPressed: false,
+        trickLeft: false,
+        trickRight: false,
+        trickFlip: false,
         timePressed: false,
         hudPressed: false,
         pausePressed: false,
@@ -233,17 +249,23 @@ export class InputManager {
     const x = pad.buttons[2]?.pressed ?? false;
     const y = pad.buttons[3]?.pressed ?? false;
     const start = pad.buttons[9]?.pressed ?? false;
+    const back = pad.buttons[8]?.pressed ?? false;
+    const dpadLeft = pad.buttons[14]?.pressed ?? false;
+    const dpadRight = pad.buttons[15]?.pressed ?? false;
 
     const moved = Math.abs(lx) + Math.abs(ly) + Math.abs(rx) + Math.abs(ry) + lt + rt > 0.05 || a || b || x || y || start;
     if (moved) this.usingGamepad = true;
 
     const pressed: ButtonEdge = {
-      camera: y,
+      camera: back,
       timeOfDay: b,
       hud: x,
       pause: start,
       confirm: a,
       level: a,
+      trickLeft: lb,
+      trickRight: rb,
+      trickFlip: y,
     };
     const edge = (k: keyof ButtonEdge): boolean => pressed[k] && !this.prevPad[k];
     this.prevPad = pressed;
@@ -251,8 +273,11 @@ export class InputManager {
     return {
       pitch: ly,
       roll: lx,
-      yaw: (rb ? 1 : 0) - (lb ? 1 : 0),
-      throttleDelta: (rt - lt) * 0.9,
+      yaw: (dpadRight ? 1 : 0) - (dpadLeft ? 1 : 0),
+      throttleDelta: (rt - lt) * 0.7,
+      trickLeft: edge("trickLeft"),
+      trickRight: edge("trickRight"),
+      trickFlip: edge("trickFlip"),
       lookYaw: rx * 0.9,
       lookPitch: -ry * 0.6,
       levelOut: a,
@@ -270,6 +295,14 @@ export class InputManager {
     if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
     if (!this.keys.has(e.code)) {
       if (e.code === "KeyC") this.edges.camera = true;
+      if (e.code === "KeyQ") this.edges.trickLeft = true;
+      if (e.code === "KeyE") this.edges.trickRight = true;
+      if (e.code === "KeyR" || ((e.code === "KeyW" || e.code === "ArrowUp") && (this.keys.has("ShiftLeft") || this.keys.has("ShiftRight")))) {
+        this.edges.trickFlip = true;
+      }
+      if ((e.code === "ShiftLeft" || e.code === "ShiftRight") && (this.keys.has("KeyW") || this.keys.has("ArrowUp"))) {
+        this.edges.trickFlip = true;
+      }
       if (e.code === "KeyT") this.edges.timeOfDay = true;
       if (e.code === "KeyH") this.edges.hud = true;
       if (e.code === "KeyM") this.muteEdge = true;

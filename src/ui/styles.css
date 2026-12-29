@@ -159,13 +159,14 @@ button.primary {
 
 .pause-overlay { background: rgba(8, 12, 18, 0.28); pointer-events: auto; }
 .pause-card {
-  width: min(980px, calc(100vw - 32px));
+  width: min(1180px, calc(100vw - 32px));
   max-height: calc(100vh - 32px);
   overflow: auto;
   padding: 22px 24px 16px;
 }
 .pause-header, .pause-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.pause-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin: 18px 0; }
+.pause-grid { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 22px; margin: 18px 0; }
+.pause-grid > section { min-width: 0; }
 .pause-grid h3 { margin: 0 0 10px; font-size: 15px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
 .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 8px 0; color: var(--muted); font-size: 14px; }
 .row input[type="range"] { width: 46%; }
@@ -176,9 +177,10 @@ button.primary {
   border-radius: 8px;
   padding: 6px 8px;
 }
-.controls-guide { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.controls-guide { display: grid; grid-template-columns: 1fr; gap: 12px; }
 .controls-guide h4 { margin: 0 0 6px; }
 .controls-guide ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.controls-guide li { overflow-wrap: anywhere; }
 .pause-footer { color: var(--muted); font-size: 12px; }
 
 @media (max-width: 820px) {

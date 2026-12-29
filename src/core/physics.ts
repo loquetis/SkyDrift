@@ -9,6 +9,7 @@ import {
   type Quat,
   type Vec3,
 } from "./quat";
+import { advanceTrick, beginTrick, type TrickKind } from "./tricks";
 
 export type { Quat, Vec3 };
 
@@ -18,6 +19,8 @@ export interface FlightInput {
   yaw: number;
   throttleDelta: number;
   levelOut: boolean;
+  trickRoll: number;
+  trickFlip: boolean;
 }
 
 export interface FlightState {
@@ -33,10 +36,14 @@ export interface FlightState {
   throttle: number;
   airspeed: number;
   boosting: boolean;
+  trickKind: TrickKind;
+  trickTime: number;
+  trickHeading: number;
 }
 
 export interface PhysicsConfig {
   minSpeed: number;
+  cruiseMaxSpeed: number;
   maxSpeed: number;
   pitchRate: number;
   rollRate: number;
@@ -50,9 +57,11 @@ export const PITCH_LIMIT = (55 * Math.PI) / 180;
 export const ROLL_LIMIT = (68 * Math.PI) / 180;
 const CONTROL_NEUTRAL = 0.06;
 
+export const CRUISE_THROTTLE_END = 0.78;
 export const DEFAULT_PHYSICS: PhysicsConfig = {
   minSpeed: 26,
-  maxSpeed: 74,
+  cruiseMaxSpeed: 74,
+  maxSpeed: 740,
   pitchRate: 0.52,
   rollRate: 0.78,
   yawRate: 0.28,
@@ -60,6 +69,18 @@ export const DEFAULT_PHYSICS: PhysicsConfig = {
   invertPitch: false,
   zenClearance: 22,
 };
+
+/** Keep the old cruise curve, then ease from that ceiling up to 10x max speed. */
+export function speedForThrottle(throttle: number, config: PhysicsConfig = DEFAULT_PHYSICS): number {
+  const t = clamp(throttle, 0, 1);
+  if (t <= CRUISE_THROTTLE_END) {
+    return config.minSpeed + t * (config.cruiseMaxSpeed - config.minSpeed);
+  }
+  const u = (t - CRUISE_THROTTLE_END) / (1 - CRUISE_THROTTLE_END);
+  const eased = u * u * (3 - 2 * u);
+  const cruiseSpeed = config.minSpeed + CRUISE_THROTTLE_END * (config.cruiseMaxSpeed - config.minSpeed);
+  return cruiseSpeed + eased * (config.maxSpeed - cruiseSpeed);
+}
 
 export function createFlightState(partial?: Partial<FlightState>): FlightState {
   const pitch = partial?.pitch ?? 0;
@@ -82,6 +103,9 @@ export function createFlightState(partial?: Partial<FlightState>): FlightState {
     throttle: 0.52,
     airspeed: 42,
     boosting: false,
+    trickKind: "none",
+    trickTime: 0,
+    trickHeading: 0,
   };
   if (!partial) {
     return {
@@ -185,11 +209,39 @@ export function stepFlight(
   const yawCmd = input.yaw;
 
   next.throttle = clamp(next.throttle + input.throttleDelta * dt, 0.12, 1);
-  next.boosting = next.throttle > 0.86;
-  const targetSpeed = config.minSpeed + next.throttle * (config.maxSpeed - config.minSpeed);
-  next.airspeed = damp(next.airspeed, targetSpeed, 1.6, dt);
+  const targetSpeed = speedForThrottle(next.throttle, config);
+  next.airspeed = damp(next.airspeed, targetSpeed, 1.35, dt);
+  next.boosting = next.airspeed > config.cruiseMaxSpeed + 1;
 
   syncEuler(next);
+
+  if (next.trickKind === "none" && (input.trickFlip || input.trickRoll !== 0)) {
+    const started = beginTrick(next, input.trickFlip ? "flip" : input.trickRoll < 0 ? "rollLeft" : "rollRight", next.yaw);
+    next.trickKind = started.trickKind;
+    next.trickTime = started.trickTime;
+    next.trickHeading = started.trickHeading;
+  }
+
+  if (next.trickKind !== "none") {
+    const advanced = advanceTrick(next, dt);
+    next.trickKind = advanced.state.trickKind;
+    next.trickTime = advanced.state.trickTime;
+    next.trickHeading = advanced.state.trickHeading;
+    if (advanced.orientation) next.orientation = advanced.orientation;
+    next.pitchRate = 0;
+    next.rollRate = 0;
+    next.yawRate = 0;
+    syncEuler(next);
+    const nose = forwardFromQuat(next.orientation);
+    next.velocity.x = nose.x * next.airspeed;
+    next.velocity.y = nose.y * next.airspeed;
+    next.velocity.z = nose.z * next.airspeed;
+    next.position.x += next.velocity.x * dt;
+    next.position.y += next.velocity.y * dt;
+    next.position.z += next.velocity.z * dt;
+    applyZenSafety(next, surfaceY, config.zenClearance, dt);
+    return next;
+  }
 
   const pitchActive = Math.abs(pitchCmd) >= CONTROL_NEUTRAL;
   const rollActive = Math.abs(rollCmd) >= CONTROL_NEUTRAL;
@@ -213,8 +265,9 @@ export function stepFlight(
     targetYawRate += -next.yawRate * 0.35;
   }
 
+  const freeRoll = rollActive;
   targetPitchRate = softenTowardLimit(next.pitch, targetPitchRate, PITCH_LIMIT);
-  targetRollRate = softenTowardLimit(next.roll, targetRollRate, ROLL_LIMIT);
+  if (!freeRoll) targetRollRate = softenTowardLimit(next.roll, targetRollRate, ROLL_LIMIT);
 
   next.pitchRate = damp(next.pitchRate, targetPitchRate, 8.4, dt);
   next.rollRate = damp(next.rollRate, targetRollRate, 8.8, dt);
@@ -223,12 +276,12 @@ export function stepFlight(
   next.orientation = integrateLocalRates(next.orientation, next.pitchRate, next.yawRate, next.rollRate, dt);
   syncEuler(next);
 
-  if (Math.abs(next.pitch) > PITCH_LIMIT || Math.abs(next.roll) > ROLL_LIMIT) {
+  if (Math.abs(next.pitch) > PITCH_LIMIT || (!freeRoll && Math.abs(next.roll) > ROLL_LIMIT)) {
     next.pitch = clamp(next.pitch, -PITCH_LIMIT, PITCH_LIMIT);
-    next.roll = clamp(next.roll, -ROLL_LIMIT, ROLL_LIMIT);
+    if (!freeRoll) next.roll = clamp(next.roll, -ROLL_LIMIT, ROLL_LIMIT);
     next.orientation = orientationFromEuler(next.pitch, next.yaw, next.roll);
     if (Math.abs(next.pitch) >= PITCH_LIMIT - 1e-4) next.pitchRate *= 0.35;
-    if (Math.abs(next.roll) >= ROLL_LIMIT - 1e-4) next.rollRate *= 0.35;
+    if (!freeRoll && Math.abs(next.roll) >= ROLL_LIMIT - 1e-4) next.rollRate *= 0.35;
   }
 
   const nose = forwardFromQuat(next.orientation);
@@ -271,5 +324,5 @@ export function applyZenSafety(state: FlightState, surfaceY: number, clearance: 
 }
 
 export function emptyInput(): FlightInput {
-  return { pitch: 0, roll: 0, yaw: 0, throttleDelta: 0, levelOut: false };
+  return { pitch: 0, roll: 0, yaw: 0, throttleDelta: 0, levelOut: false, trickRoll: 0, trickFlip: false };
 }

@@ -41,10 +41,11 @@ export function windGainForStyle(style: SoundscapeStyle, wind: number): number {
 }
 
 export function windIntensity(params: AdaptiveAudioParams): number {
-  const speed = clamp01((params.airspeed - 24) / 52);
+  const cruise = clamp01((params.airspeed - 24) / 52);
+  const extra = clamp01((params.airspeed - 74) / 666);
   const bank = clamp01(Math.abs(params.bank) / 1.1);
   const pause = params.paused ? 0.28 : 1;
-  return clamp01((0.22 + speed * 0.7 + bank * 0.18) * pause);
+  return clamp01((0.16 + cruise * 0.62 + extra * 0.2 + bank * 0.1) * pause);
 }
 
 export function padBrightness(params: AdaptiveAudioParams): number {
@@ -53,11 +54,10 @@ export function padBrightness(params: AdaptiveAudioParams): number {
 }
 
 export function padCutoffHz(params: AdaptiveAudioParams): number {
-  return 420 + padBrightness(params) * 1800 + params.airspeed * 4;
+  return 680 + padBrightness(params) * 1600;
 }
 
 export function motifIntervalMs(params: AdaptiveAudioParams, style: SoundscapeStyle): number {
-  const base = style === "pianoDrift" ? 2400 : 3400;
-  const speed = clamp01((params.airspeed - 26) / 50);
-  return base - speed * 700 + params.night * 500;
+  const base = style === "pianoDrift" ? 2600 : 3600;
+  return base + params.night * 500;
 }

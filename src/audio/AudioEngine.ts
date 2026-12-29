@@ -22,6 +22,7 @@ export class AudioEngine {
   private motifTimer = 0;
   private nextMotif = 0;
   private style: SoundscapeStyle;
+  private gustPhase = 0;
 
   constructor(mix: AudioMix) {
     this.mix = mix;
@@ -43,20 +44,26 @@ export class AudioEngine {
     this.windGain = this.ctx.createGain();
     this.padFilter = this.ctx.createBiquadFilter();
     this.padFilter.type = "lowpass";
-    this.padFilter.frequency.value = 1400;
+    this.padFilter.frequency.value = 1800;
     this.windFilter = this.ctx.createBiquadFilter();
     this.windFilter.type = "bandpass";
-    this.windFilter.frequency.value = 680;
-    this.windFilter.Q.value = 0.7;
+    this.windFilter.frequency.value = 1800;
+    this.windFilter.Q.value = 0.55;
+
+    const musicHighpass = this.ctx.createBiquadFilter();
+    musicHighpass.type = "highpass";
+    musicHighpass.frequency.value = 300;
+    musicHighpass.Q.value = 0.7;
 
     const delay = this.ctx.createDelay(1.8);
-    delay.delayTime.value = 0.42;
+    delay.delayTime.value = 0.46;
     const feedback = this.ctx.createGain();
-    feedback.gain.value = 0.32;
+    feedback.gain.value = 0.22;
     const wet = this.ctx.createGain();
-    wet.gain.value = 0.28;
-    this.padFilter.connect(this.musicGain);
-    this.padFilter.connect(delay);
+    wet.gain.value = 0.2;
+    this.padFilter.connect(musicHighpass);
+    musicHighpass.connect(this.musicGain);
+    musicHighpass.connect(delay);
     delay.connect(feedback);
     feedback.connect(delay);
     delay.connect(wet);
@@ -66,7 +73,6 @@ export class AudioEngine {
     this.windGain.connect(this.master);
 
     this.startPads();
-    this.startBass();
     this.startWind();
     this.applyMix();
     this.started = true;
@@ -81,11 +87,13 @@ export class AudioEngine {
 
   update(dt: number, params: AdaptiveAudioParams): void {
     if (!this.started || !this.ctx || !this.padFilter || !this.windFilter || !this.windGain) return;
-    this.padFilter.frequency.setTargetAtTime(padCutoffHz(params), this.ctx.currentTime, 0.4);
-    this.windFilter.frequency.setTargetAtTime(520 + params.airspeed * 8, this.ctx.currentTime, 0.25);
+    this.padFilter.frequency.setTargetAtTime(padCutoffHz(params), this.ctx.currentTime, 0.5);
+    this.gustPhase += dt * (0.35 + Math.min(1, params.airspeed / 80) * 0.25);
+    const gust = 0.72 + Math.sin(this.gustPhase * 1.7) * 0.16 + Math.sin(this.gustPhase * 0.63 + 1.4) * 0.12;
+    this.windFilter.frequency.setTargetAtTime(1500 + gust * 700, this.ctx.currentTime, 0.28);
     const winds = applyMute(this.mix);
-    const wind = windGainForStyle(this.style, winds.wind) * windIntensity(params);
-    this.windGain.gain.setTargetAtTime(wind, this.ctx.currentTime, 0.2);
+    const wind = windGainForStyle(this.style, winds.wind) * windIntensity(params) * gust;
+    this.windGain.gain.setTargetAtTime(wind, this.ctx.currentTime, 0.18);
 
     this.motifTimer += dt * 1000;
     if (this.motifTimer >= this.nextMotif) {
@@ -99,22 +107,22 @@ export class AudioEngine {
     if (!this.musicGain || !this.windGain) return;
     const g = applyMute(this.mix);
     this.musicGain.gain.value = musicGainForStyle(this.style, g.music);
-    this.windGain.gain.value = windGainForStyle(this.style, g.wind) * 0.4;
+    this.windGain.gain.value = windGainForStyle(this.style, g.wind) * 0.28;
   }
 
   private startPads(): void {
     if (!this.ctx || !this.padFilter) return;
-    const freqs = [196.0, 246.94, 293.66, 392.0, 493.88];
+    const freqs = [329.63, 392.0, 493.88, 587.33, 659.25];
     freqs.forEach((freq, i) => {
       const osc = this.ctx!.createOscillator();
-      osc.type = i % 2 === 0 ? "sine" : "triangle";
+      osc.type = "sine";
       osc.frequency.value = freq;
       const gain = this.ctx!.createGain();
-      gain.gain.value = 0.045;
+      gain.gain.value = 0.028;
       const lfo = this.ctx!.createOscillator();
-      lfo.frequency.value = 0.03 + i * 0.011;
+      lfo.frequency.value = 0.025 + i * 0.009;
       const lfoGain = this.ctx!.createGain();
-      lfoGain.gain.value = 0.8 + i * 0.15;
+      lfoGain.gain.value = 0.35;
       lfo.connect(lfoGain);
       lfoGain.connect(osc.frequency);
       osc.connect(gain);
@@ -124,27 +132,25 @@ export class AudioEngine {
     });
   }
 
-  private startBass(): void {
-    if (!this.ctx || !this.padFilter) return;
-    const osc = this.ctx.createOscillator();
-    osc.type = "sine";
-    osc.frequency.value = 98;
-    const gain = this.ctx.createGain();
-    gain.gain.value = 0.06;
-    osc.connect(gain);
-    gain.connect(this.padFilter);
-    osc.start();
-  }
-
   private startWind(): void {
     if (!this.ctx || !this.windFilter) return;
     const buffer = this.ctx.createBuffer(1, this.ctx.sampleRate * 2, this.ctx.sampleRate);
     const data = buffer.getChannelData(0);
-    for (let i = 0; i < data.length; i += 1) data[i] = Math.random() * 2 - 1;
+    let last = 0;
+    for (let i = 0; i < data.length; i += 1) {
+      const white = Math.random() * 2 - 1;
+      last = last * 0.35 + white * 0.65;
+      data[i] = last;
+    }
     const src = this.ctx.createBufferSource();
     src.buffer = buffer;
     src.loop = true;
-    src.connect(this.windFilter);
+    const highpass = this.ctx.createBiquadFilter();
+    highpass.type = "highpass";
+    highpass.frequency.value = 900;
+    highpass.Q.value = 0.6;
+    src.connect(highpass);
+    highpass.connect(this.windFilter);
     src.start();
   }
 
@@ -153,16 +159,16 @@ export class AudioEngine {
     const scale = params.night > 0.6 ? [392, 440, 493.88, 587.33, 659.25] : [523.25, 587.33, 659.25, 783.99, 880];
     const freq = scale[Math.floor(Math.random() * scale.length)]!;
     const osc = this.ctx.createOscillator();
-    osc.type = this.style === "pianoDrift" ? "triangle" : "sine";
+    osc.type = "sine";
     osc.frequency.value = freq;
     const gain = this.ctx.createGain();
     const now = this.ctx.currentTime;
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(this.style === "pianoDrift" ? 0.09 : 0.05, now + 0.04);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.4);
+    gain.gain.exponentialRampToValueAtTime(this.style === "pianoDrift" ? 0.07 : 0.04, now + 0.05);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.2);
     osc.connect(gain);
     gain.connect(this.musicGain);
     osc.start(now);
-    osc.stop(now + 2.5);
+    osc.stop(now + 2.3);
   }
 }
