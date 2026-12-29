@@ -4,7 +4,8 @@ import { biomeColor, CHUNK_SIZE, chunkKey, chunkOrigin, TerrainField, WATER_LEVE
 import type { TimeOfDayLook } from "../core/timeOfDay";
 import { sunDirection } from "../core/timeOfDay";
 import type { QualityProfile } from "./quality";
-import { SKY_FRAG, SKY_VERT, WATER_FRAG, WATER_VERT } from "./shaders";
+import { srgbRgb } from "../core/srgb";
+import { CLOUD_FRAG, CLOUD_VERT, SKY_FRAG, SKY_VERT, WATER_FRAG, WATER_VERT } from "./shaders";
 
 interface Chunk {
   mesh: THREE.Mesh;
@@ -45,9 +46,35 @@ export class World {
 
     this.terrainMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.92,
-      metalness: 0.02,
+      roughness: 0.88,
+      metalness: 0.03,
     });
+    this.terrainMat.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vWorldPos;\nvarying vec3 vWorldNrm;")
+        .replace(
+          "#include <worldpos_vertex>",
+          "#include <worldpos_vertex>\nvWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWorldNrm = normalize(mat3(modelMatrix) * objectNormal);",
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vWorldPos;\nvarying vec3 vWorldNrm;")
+        .replace(
+          "#include <color_fragment>",
+          `#include <color_fragment>
+          float slope = 1.0 - clamp(normalize(vWorldNrm).y, 0.0, 1.0);
+          float rockMix = smoothstep(0.2, 0.52, slope);
+          float snowMix = smoothstep(96.0, 128.0, vWorldPos.y) * (1.0 - rockMix * 0.18);
+          float grain = sin(vWorldPos.x * 0.17) * sin(vWorldPos.z * 0.15);
+          float grain2 = sin(vWorldPos.x * 0.61 + vWorldPos.z * 0.47);
+          float grain3 = sin(vWorldPos.x * 1.7 - vWorldPos.z * 1.3);
+          vec3 rock = vec3(0.38, 0.32, 0.26);
+          vec3 snow = vec3(0.86, 0.9, 0.95);
+          diffuseColor.rgb = mix(diffuseColor.rgb, rock, rockMix * 0.88);
+          diffuseColor.rgb = mix(diffuseColor.rgb, snow, snowMix);
+          diffuseColor.rgb *= 0.86 + grain * 0.08 + grain2 * 0.05 + grain3 * 0.03;
+          `,
+        );
+    };
 
     this.waterMat = new THREE.ShaderMaterial({
       vertexShader: WATER_VERT,
@@ -55,12 +82,12 @@ export class World {
       transparent: true,
       uniforms: {
         uSunDir: { value: new THREE.Vector3(0.4, 0.5, 0.3) },
-        uSunColor: { value: new THREE.Color(1, 0.85, 0.6) },
-        uDeep: { value: new THREE.Color(0.05, 0.22, 0.34) },
-        uShallow: { value: new THREE.Color(0.18, 0.52, 0.56) },
-        uFogColor: { value: new THREE.Color(0.93, 0.74, 0.55) },
-        uHorizon: { value: new THREE.Color(0.98, 0.72, 0.46) },
-        uZenith: { value: new THREE.Color(0.28, 0.48, 0.78) },
+        uSunColor: { value: srgbColor(1, 0.85, 0.6) },
+        uDeep: { value: srgbColor(0.03, 0.16, 0.28) },
+        uShallow: { value: srgbColor(0.12, 0.42, 0.48) },
+        uFogColor: { value: srgbColor(0.93, 0.74, 0.55) },
+        uHorizon: { value: srgbColor(0.98, 0.72, 0.46) },
+        uZenith: { value: srgbColor(0.28, 0.48, 0.78) },
         uFogNear: { value: 180 },
         uFogFar: { value: 1450 },
         uTime: { value: 0 },
@@ -74,10 +101,11 @@ export class World {
       side: THREE.BackSide,
       depthWrite: false,
       uniforms: {
-        uZenith: { value: new THREE.Color(0.28, 0.48, 0.78) },
-        uHorizon: { value: new THREE.Color(0.98, 0.72, 0.46) },
-        uSunColor: { value: new THREE.Color(1, 0.82, 0.55) },
+        uZenith: { value: srgbColor(0.28, 0.48, 0.78) },
+        uHorizon: { value: srgbColor(0.98, 0.72, 0.46) },
+        uSunColor: { value: srgbColor(1, 0.82, 0.55) },
         uSunDir: { value: new THREE.Vector3(0.4, 0.3, 0.5) },
+        uCameraPos: { value: new THREE.Vector3() },
         uNight: { value: 0 },
         uStars: { value: 0 },
         uTime: { value: 0 },
@@ -88,13 +116,13 @@ export class World {
     this.sky.frustumCulled = false;
     this.group.add(this.sky);
 
-    const waterGeo = new THREE.PlaneGeometry(5200, 5200, 72, 72);
+    const waterGeo = new THREE.PlaneGeometry(5200, 5200, 140, 140);
     waterGeo.rotateX(-Math.PI / 2);
     this.water = new THREE.Mesh(waterGeo, this.waterMat);
     this.water.position.y = WATER_LEVEL;
     this.group.add(this.water);
 
-    this.sun = new THREE.DirectionalLight(0xffe2b0, 1.45);
+    this.sun = new THREE.DirectionalLight(0xffe2b0, 1.9);
     this.sun.castShadow = quality.shadows;
     this.sun.shadow.mapSize.set(quality.shadowMapSize, quality.shadowMapSize);
     this.sun.shadow.camera.near = 20;
@@ -104,7 +132,7 @@ export class World {
     this.sun.shadow.camera.top = 90;
     this.sun.shadow.camera.bottom = -90;
     this.sun.shadow.bias = -0.0007;
-    this.hemi = new THREE.HemisphereLight(0xbfd8ff, 0x6a7a4a, 0.78);
+    this.hemi = new THREE.HemisphereLight(0xc5ddff, 0x7d8a52, 0.88);
     scene.add(this.sun, this.hemi, this.sun.target);
 
     this.pineGeo = makePineGeometry();
@@ -146,33 +174,34 @@ export class World {
     this.sun.position.copy(flyerPos).addScaledVector(sunDir, 240);
     this.sun.target.position.copy(flyerPos);
     this.sun.intensity = look.sunIntensity;
-    this.sun.color.setRGB(look.sunColor[0], look.sunColor[1], look.sunColor[2]);
+    this.sun.color.setRGB(look.sunColor[0], look.sunColor[1], look.sunColor[2], THREE.SRGBColorSpace);
     this.hemi.intensity = look.ambient;
 
-    const fog = new THREE.Color(look.fog[0], look.fog[1], look.fog[2]);
-    const sunCol = new THREE.Color(look.sunColor[0], look.sunColor[1], look.sunColor[2]);
+    const fog = new THREE.Color().setRGB(look.fog[0], look.fog[1], look.fog[2], THREE.SRGBColorSpace);
+    const sunCol = new THREE.Color().setRGB(look.sunColor[0], look.sunColor[1], look.sunColor[2], THREE.SRGBColorSpace);
 
     this.waterMat.uniforms.uSunDir!.value.copy(sunDir);
     this.waterMat.uniforms.uSunColor!.value.copy(sunCol);
     this.waterMat.uniforms.uFogColor!.value.copy(fog);
-    this.waterMat.uniforms.uHorizon!.value.setRGB(look.horizon[0], look.horizon[1], look.horizon[2]);
-    this.waterMat.uniforms.uZenith!.value.setRGB(look.zenith[0], look.zenith[1], look.zenith[2]);
+    this.waterMat.uniforms.uHorizon!.value.setRGB(look.horizon[0], look.horizon[1], look.horizon[2], THREE.SRGBColorSpace);
+    this.waterMat.uniforms.uZenith!.value.setRGB(look.zenith[0], look.zenith[1], look.zenith[2], THREE.SRGBColorSpace);
     this.waterMat.uniforms.uFogNear!.value = look.fogNear;
     this.waterMat.uniforms.uFogFar!.value = look.fogFar;
     this.waterMat.uniforms.uTime!.value = time;
     this.waterMat.uniforms.uCameraPos!.value.copy(camera.position);
 
-    this.skyMat.uniforms.uZenith!.value.setRGB(look.zenith[0], look.zenith[1], look.zenith[2]);
-    this.skyMat.uniforms.uHorizon!.value.setRGB(look.horizon[0], look.horizon[1], look.horizon[2]);
+    this.skyMat.uniforms.uZenith!.value.setRGB(look.zenith[0], look.zenith[1], look.zenith[2], THREE.SRGBColorSpace);
+    this.skyMat.uniforms.uHorizon!.value.setRGB(look.horizon[0], look.horizon[1], look.horizon[2], THREE.SRGBColorSpace);
     this.skyMat.uniforms.uSunColor!.value.copy(sunCol);
     this.skyMat.uniforms.uSunDir!.value.copy(sunDir);
+    this.skyMat.uniforms.uCameraPos!.value.copy(camera.position);
     this.skyMat.uniforms.uNight!.value = look.night;
     this.skyMat.uniforms.uStars!.value = look.starIntensity;
     this.skyMat.uniforms.uTime!.value = time;
 
-    this.updateClouds(flyerPos, time, look);
+    this.updateClouds(flyerPos, camera.position, time, look);
     this.updateBirds(flyerPos, time);
-    this.updateMotes(flyerPos, time);
+    if (this.quality.moteCount > 0) this.updateMotes(flyerPos, time);
   }
 
   surfaceY(x: number, z: number): number {
@@ -224,10 +253,12 @@ export class World {
       const sample = this.field.sample(wx, wz);
       pos.setY(i, sample.height);
       const [r, g, b] = biomeColor(sample.biome, sample.moisture, sample.height);
-      const shade = 1 - sample.slopeHint * 0.12;
-      colors[i * 3] = r * shade;
-      colors[i * 3 + 1] = g * shade;
-      colors[i * 3 + 2] = b * shade;
+      const patch = 0.9 + Math.sin(wx * 0.035) * Math.cos(wz * 0.031) * 0.08 + Math.sin(wx * 0.11 + wz * 0.07) * 0.04;
+      const shade = (1 - sample.slopeHint * 0.16) * patch;
+      const linear = srgbRgb(r * shade, g * shade, b * shade);
+      colors[i * 3] = linear[0];
+      colors[i * 3 + 1] = linear[1];
+      colors[i * 3 + 2] = linear[2];
     }
     geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
@@ -269,7 +300,7 @@ export class World {
       this.dummy.updateMatrix();
       mesh.setMatrixAt(i, this.dummy.matrix);
       if (mesh.instanceColor || material === this.foliageMat) {
-        const color = new THREE.Color().setHSL(0.28 + item.hue * 0.08, 0.38, 0.28 + item.hue * 0.1);
+        const color = new THREE.Color().setHSL(0.28 + item.hue * 0.08, 0.42, 0.26 + item.hue * 0.1, THREE.SRGBColorSpace);
         mesh.setColorAt(i, color);
       }
     });
@@ -287,26 +318,38 @@ export class World {
     }
 
     this.clouds = new THREE.Group();
-    const cloudMat = new THREE.MeshBasicMaterial({
-      color: 0xfff8ee,
+    const cloudMat = new THREE.ShaderMaterial({
+      vertexShader: CLOUD_VERT,
+      fragmentShader: CLOUD_FRAG,
       transparent: true,
-      opacity: 0.8,
       depthWrite: false,
+      uniforms: {
+        uSunDir: { value: new THREE.Vector3(0.4, 0.3, 0.5) },
+        uSunColor: { value: srgbColor(1, 0.86, 0.62) },
+        uSkyColor: { value: srgbColor(0.72, 0.8, 0.92) },
+        uCameraPos: { value: new THREE.Vector3() },
+        uOpacity: { value: 0.42 },
+      },
     });
     for (let i = 0; i < this.quality.cloudCount; i += 1) {
       const cluster = new THREE.Group();
+      cluster.frustumCulled = false;
       const puffs = 7 + (i % 5);
       for (let p = 0; p < puffs; p += 1) {
-        const puff = new THREE.Mesh(new THREE.SphereGeometry(12 + (p % 4) * 5, 12, 10), cloudMat);
-        puff.scale.set(1.85, 0.72 + (p % 3) * 0.08, 1.35);
-        puff.position.set((p - puffs / 2) * 13, (p % 3) * 3.2, ((p * 5) % 13) - 6);
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(14 + (p % 4) * 5, 16, 12), cloudMat);
+        puff.scale.set(1.45, 0.95, 1.2);
+        puff.position.set(((p * 19) % 48) - 24, ((p * 7) % 8) - 2, ((p * 13) % 30) - 15);
+        puff.frustumCulled = false;
         cluster.add(puff);
       }
+      const ang = (i / Math.max(1, this.quality.cloudCount)) * Math.PI * 2 + 0.4;
+      const radius = 360 + (i % 5) * 80;
       cluster.userData = {
-        ox: ((i * 97) % 900) - 450,
-        oz: ((i * 53) % 900) - 450,
-        alt: 110 + (i % 5) * 38,
-        speed: 2 + (i % 5) * 0.4,
+        ox: Math.cos(ang) * radius,
+        oz: Math.sin(ang) * radius,
+        alt: 290 + (i % 4) * 18,
+        speed: 1.4 + (i % 5) * 0.3,
+        mat: cloudMat,
       };
       this.clouds.add(cluster);
     }
@@ -326,35 +369,43 @@ export class World {
     }
     this.group.add(this.birds);
 
-    const moteGeo = new THREE.BufferGeometry();
-    const motePos = new Float32Array(this.quality.moteCount * 3);
-    moteGeo.setAttribute("position", new THREE.BufferAttribute(motePos, 3));
-    this.motes = new THREE.Points(
-      moteGeo,
-      new THREE.PointsMaterial({
-        map: makeMoteTexture(),
-        color: 0xffe6b8,
-        size: 1.15,
-        transparent: true,
-        opacity: 0.38,
-        depthWrite: false,
-        sizeAttenuation: true,
-      }),
-    );
-    this.group.add(this.motes);
+    this.motes = null;
+    if (this.quality.moteCount > 0) {
+      const moteGeo = new THREE.BufferGeometry();
+      const motePos = new Float32Array(this.quality.moteCount * 3);
+      moteGeo.setAttribute("position", new THREE.BufferAttribute(motePos, 3));
+      this.motes = new THREE.Points(
+        moteGeo,
+        new THREE.PointsMaterial({
+          map: makeMoteTexture(),
+          color: 0xffe6b8,
+          size: 0.7,
+          transparent: true,
+          opacity: 0.22,
+          depthWrite: false,
+          sizeAttenuation: true,
+        }),
+      );
+      this.group.add(this.motes);
+    }
   }
 
-  private updateClouds(pos: THREE.Vector3, time: number, look: TimeOfDayLook): void {
-    const tint = new THREE.Color(1, 0.96, 0.9).lerp(new THREE.Color(look.horizon[0], look.horizon[1], look.horizon[2]), 0.28);
+  private updateClouds(pos: THREE.Vector3, cameraPos: THREE.Vector3, time: number, look: TimeOfDayLook): void {
+    const dir = sunDirection(look);
     this.clouds.children.forEach((cluster, i) => {
-      const d = cluster.userData as { ox: number; oz: number; alt: number; speed: number };
-      cluster.position.set(pos.x + d.ox + Math.sin(time * 0.02 + i) * 30, d.alt, pos.z + d.oz + time * d.speed * 0.15);
-      cluster.traverse((obj) => {
-        if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshBasicMaterial) {
-          obj.material.color.copy(tint);
-          obj.material.opacity = 0.58 + (1 - look.night) * 0.26;
-        }
-      });
+      const d = cluster.userData as {
+        ox: number;
+        oz: number;
+        alt: number;
+        speed: number;
+        mat: THREE.ShaderMaterial;
+      };
+      cluster.position.set(pos.x + d.ox + Math.sin(time * 0.02 + i) * 24, d.alt, pos.z + d.oz + time * d.speed * 0.12);
+      d.mat.uniforms.uSunDir!.value.set(dir[0], dir[1], dir[2]);
+      d.mat.uniforms.uSunColor!.value.setRGB(look.sunColor[0], look.sunColor[1], look.sunColor[2], THREE.SRGBColorSpace);
+      d.mat.uniforms.uSkyColor!.value.setRGB(look.horizon[0], look.horizon[1], look.horizon[2], THREE.SRGBColorSpace);
+      d.mat.uniforms.uCameraPos!.value.copy(cameraPos);
+      d.mat.uniforms.uOpacity!.value = 0.28 + (1 - look.night) * 0.12;
     });
   }
 
@@ -387,6 +438,10 @@ export class World {
     }
     attr.needsUpdate = true;
   }
+}
+
+function srgbColor(r: number, g: number, b: number): THREE.Color {
+  return new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
 }
 
 function sceneryRand(seed: number, i: number, salt: number): number {
@@ -422,7 +477,7 @@ function makePineGeometry(): THREE.BufferGeometry {
   crownC.translate(0, 4.2, 0);
   return mergeGeometries(
     [trunk, crownA, crownB, crownC],
-    [new THREE.Color(0.34, 0.22, 0.13), new THREE.Color(0.16, 0.4, 0.2), new THREE.Color(0.18, 0.46, 0.22), new THREE.Color(0.2, 0.5, 0.24)],
+    [srgbColor(0.34, 0.22, 0.13), srgbColor(0.14, 0.38, 0.18), srgbColor(0.16, 0.44, 0.2), srgbColor(0.18, 0.48, 0.22)],
   );
 }
 
@@ -432,15 +487,20 @@ function makeBroadleafGeometry(): THREE.BufferGeometry {
   const crown = new THREE.SphereGeometry(1.35, 8, 7);
   crown.scale(1.15, 0.9, 1.1);
   crown.translate(0, 2.55, 0);
-  return mergeGeometries([trunk, crown], [new THREE.Color(0.36, 0.24, 0.14), new THREE.Color(0.28, 0.52, 0.22)]);
+  return mergeGeometries([trunk, crown], [srgbColor(0.36, 0.24, 0.14), srgbColor(0.24, 0.5, 0.2)]);
 }
 
 function makeGrassGeometry(): THREE.BufferGeometry {
-  const a = new THREE.PlaneGeometry(0.7, 0.55);
-  a.translate(0, 0.28, 0);
+  const a = new THREE.PlaneGeometry(1.7, 1.35);
+  a.translate(0, 0.66, 0);
   const b = a.clone();
   b.rotateY(Math.PI / 2);
-  return mergeGeometries([a, b], [new THREE.Color(0.42, 0.68, 0.28), new THREE.Color(0.5, 0.72, 0.3)]);
+  const c = a.clone();
+  c.rotateY(Math.PI / 4);
+  return mergeGeometries(
+    [a, b, c],
+    [srgbColor(0.34, 0.62, 0.2), srgbColor(0.42, 0.68, 0.22), srgbColor(0.48, 0.72, 0.26)],
+  );
 }
 
 function mergeGeometries(geos: THREE.BufferGeometry[], colors: THREE.Color[]): THREE.BufferGeometry {

@@ -45,6 +45,7 @@ export class CameraRig {
 
     const extraYaw = attract ? Math.sin(performance.now() * 0.00012) * 0.18 : this.lookYaw;
     const extraPitch = attract ? 0.04 : this.lookPitch;
+    const pull = attract ? 1.55 : 1;
 
     if (mode === "horizon") {
       this.offset.set(HORIZON_OFFSET.x, HORIZON_OFFSET.y, HORIZON_OFFSET.z);
@@ -74,7 +75,7 @@ export class CameraRig {
       return;
     }
 
-    this.offset.set(extraYaw * 5, CHASE_OFFSET.y + extraPitch * 2.4, CHASE_OFFSET.z);
+    this.offset.set((CHASE_OFFSET.x + extraYaw * 5) * pull, (CHASE_OFFSET.y + extraPitch * 2.4) * pull, CHASE_OFFSET.z * pull);
     this.offset.applyQuaternion(aircraft.quaternion);
     this.desired.copy(aircraft.position).add(this.offset);
     if (!this.ready || this.chasePos.distanceTo(this.desired) > 48) {
@@ -87,9 +88,9 @@ export class CameraRig {
     this.look.copy(aircraft.position);
     this.tmp.set(CHASE_LOOK.x, CHASE_LOOK.y, CHASE_LOOK.z);
     this.tmp.applyQuaternion(aircraft.quaternion);
-    this.look.add(this.tmp.multiplyScalar(0.35));
+    this.look.add(this.tmp);
     this.camera.lookAt(this.look);
-    this.camera.fov = 62;
+    this.camera.fov = 58;
     this.camera.updateProjectionMatrix();
   }
 }

@@ -50,14 +50,17 @@ export function propsForChunk(
 ): PropInstance[] {
   const origin = chunkOrigin(cx, cz);
   const props: PropInstance[] = [];
-  const treeTries = Math.max(8, treeBudget * 2);
+  const treeTries = Math.max(16, treeBudget * 3);
   for (let i = 0; i < treeTries && props.filter((p) => p.kind === "pine" || p.kind === "broadleaf").length < treeBudget; i += 1) {
     const x = origin.x + sceneryHash(seedHash, cx * 97 + i, cz * 53, 1) * CHUNK_SIZE;
     const z = origin.z + sceneryHash(seedHash, cx * 41 + i, cz * 89, 2) * CHUNK_SIZE;
     const sample = field.sample(x, z);
     const forest = sample.biome === "pine" || sample.biome === "meadow" || sample.biome === "highland";
     if (!forest || sample.height < WATER_LEVEL + 5.5 || sample.height > 118 || sample.slopeHint > 0.52) continue;
-    const kind: PropKind = sample.biome === "pine" || sceneryHash(seedHash, i, cx + cz, 3) > 0.42 ? "pine" : "broadleaf";
+    const grove = sceneryHash(seedHash, Math.floor(x / 34), Math.floor(z / 34), 40);
+    const dense = sample.biome === "pine" ? grove > 0.18 : grove > 0.46;
+    if (!dense && sceneryHash(seedHash, i, cx, 41) > 0.22) continue;
+    const kind: PropKind = sample.biome === "pine" || sceneryHash(seedHash, i, cx + cz, 3) > 0.38 ? "pine" : "broadleaf";
     const normal = terrainNormal(field, x, z);
     const tilt = slopeTilt(normal);
     props.push({
@@ -66,7 +69,7 @@ export function propsForChunk(
       x,
       y: sample.height,
       z,
-      scale: 1.55 + sceneryHash(seedHash, i, cz, 4) * 1.85,
+      scale: 1.7 + sceneryHash(seedHash, i, cz, 4) * 2.15,
       rotationY: sceneryHash(seedHash, i, cx, 5) * Math.PI * 2,
       tiltX: tilt.tiltX * 0.35,
       tiltZ: tilt.tiltZ * 0.35,
@@ -100,15 +103,15 @@ export function propsForChunk(
     const x = origin.x + sceneryHash(seedHash, cx * 29 + i, cz * 31, 21) * CHUNK_SIZE;
     const z = origin.z + sceneryHash(seedHash, cx * 37 + i, cz * 43, 22) * CHUNK_SIZE;
     const sample = field.sample(x, z);
-    if (sample.biome !== "meadow" && sample.biome !== "pine") continue;
-    if (sample.height < WATER_LEVEL + 4 || sample.slopeHint > 0.38) continue;
+    if (sample.biome !== "meadow" && sample.biome !== "pine" && sample.biome !== "highland") continue;
+    if (sample.height < WATER_LEVEL + 4 || sample.slopeHint > 0.42) continue;
     props.push({
       id: `${cx},${cz}:g${i}`,
       kind: "grass",
       x,
       y: sample.height,
       z,
-      scale: 0.7 + sceneryHash(seedHash, i, 3, 23) * 0.8,
+      scale: 2.1 + sceneryHash(seedHash, i, 3, 23) * 1.4,
       rotationY: sceneryHash(seedHash, i, 5, 24) * Math.PI * 2,
       tiltX: 0,
       tiltZ: 0,

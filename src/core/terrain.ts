@@ -62,8 +62,8 @@ export class TerrainField {
       8 +
       continents * 34 +
       hills * 26 +
-      alpine * ridges * 260 +
-      Math.max(0, hills) * alpine * 36;
+      alpine * ridges * 340 +
+      Math.max(0, hills) * alpine * 48;
 
     const moisture = fbm2D(this.moisture, wx * 0.00072, wz * 0.00072, 4);
     const hx = this.heightOnly(x + 6, z) - this.heightOnly(x - 6, z);
@@ -89,8 +89,8 @@ export class TerrainField {
       8 +
       continents * 34 +
       hills * 26 +
-      alpine * ridges * 260 +
-      Math.max(0, hills) * alpine * 36
+      alpine * ridges * 340 +
+      Math.max(0, hills) * alpine * 48
     );
   }
 }
@@ -114,15 +114,15 @@ export function biomeColor(biome: BiomeId, moisture: number, height: number): [n
     case "coast":
       return [0.78, 0.7, 0.48];
     case "meadow":
-      return [0.38 + wet * 0.08, 0.66 + wet * 0.1, 0.26];
+      return [0.28 + wet * 0.1, 0.56 + wet * 0.14, 0.16];
     case "pine":
-      return [0.18, 0.46 + wet * 0.1, 0.2];
+      return [0.12, 0.38 + wet * 0.1, 0.14];
     case "canyon":
-      return [0.7, 0.44, 0.26];
+      return [0.62, 0.36, 0.2];
     case "highland":
-      return [0.32, 0.44, 0.24];
+      return [0.34, 0.46, 0.2];
     case "alpine":
-      return [0.5, 0.5, 0.48];
+      return [0.5, 0.44, 0.38];
     case "snow": {
       const t = Math.min(1, (height - 132) / 40);
       return [0.78 + t * 0.16, 0.82 + t * 0.12, 0.86 + t * 0.1];
@@ -134,27 +134,54 @@ export function surfaceHeight(field: TerrainField, x: number, z: number): number
   return Math.max(field.heightAt(x, z), WATER_LEVEL);
 }
 
+function viewScore(field: TerrainField, x: number, z: number, yaw: number, sunAzimuth: number): number {
+  let water = 0;
+  let peak = 0;
+  let shore = 0;
+  for (let dist = 90; dist <= 900; dist += 70) {
+    for (const side of [-0.32, 0, 0.32]) {
+      const ang = yaw + side;
+      const h = field.heightAt(x + Math.sin(ang) * dist, z - Math.cos(ang) * dist);
+      if (side === 0 && h < WATER_LEVEL + 2 && dist < 520) water += 1;
+      if (h > WATER_LEVEL + 3 && h < WATER_LEVEL + 12 && dist < 360) shore += 1;
+      peak = Math.max(peak, h);
+    }
+  }
+  const sunAlign = Math.sin(yaw) * Math.cos(sunAzimuth) + -Math.cos(yaw) * Math.sin(sunAzimuth);
+  const peakScore = Math.max(0, peak - 118) * 0.55;
+  const both = water >= 3 && peak > 145 ? 36 : 0;
+  return water * 2.4 + shore * 1.1 + peakScore + both + sunAlign * 14;
+}
+
 export function findScenicSpawn(field: TerrainField): { x: number; z: number; y: number } {
   let best = { x: 40, z: 40, y: surfaceHeight(field, 40, 40) + 52, score: -1 };
-  for (let z = -1600; z <= 1600; z += 90) {
-    for (let x = -1600; x <= 1600; x += 90) {
+  for (let z = -1600; z <= 1600; z += 120) {
+    for (let x = -1600; x <= 1600; x += 120) {
       const h = field.heightAt(x, z);
       if (h < WATER_LEVEL + 10 || h > 78) continue;
-      let waterNear = 0;
-      let peak = h;
+      let local = -1;
       for (let k = 0; k < 8; k += 1) {
-        const ang = (k / 8) * Math.PI * 2;
-        const sx = x + Math.cos(ang) * 220;
-        const sz = z + Math.sin(ang) * 220;
-        const sh = field.heightAt(sx, sz);
-        if (sh < WATER_LEVEL + 2) waterNear += 1;
-        peak = Math.max(peak, sh);
+        local = Math.max(local, viewScore(field, x, z, (k / 8) * Math.PI * 2, 0.72));
       }
-      const score = waterNear * 8 + (peak - h) + (h > WATER_LEVEL + 16 ? 6 : 0);
+      const score = local + (h > WATER_LEVEL + 16 ? 4 : 0);
       if (score > best.score) {
-        best = { x, z, y: Math.max(h, WATER_LEVEL) + 54, score };
+        best = { x, z, y: Math.max(h, WATER_LEVEL) + 78, score };
       }
     }
   }
   return { x: best.x, z: best.z, y: best.y };
+}
+
+export function headingTowardWater(field: TerrainField, x: number, z: number, sunAzimuth = 0.72): number {
+  let bestYaw = 0.35;
+  let bestScore = -Infinity;
+  for (let k = 0; k < 24; k += 1) {
+    const yaw = (k / 24) * Math.PI * 2;
+    const score = viewScore(field, x, z, yaw, sunAzimuth);
+    if (score > bestScore) {
+      bestScore = score;
+      bestYaw = yaw;
+    }
+  }
+  return bestYaw;
 }

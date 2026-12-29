@@ -59,6 +59,17 @@ describe("flight physics", () => {
     const pose = chaseCameraPose(state.position, state.orientation);
     expect(cameraIsBehindAircraft(pose.position, state.position, state.orientation)).toBe(true);
     expect(cameraLooksForward(pose, state.orientation)).toBe(true);
+    const wings = wingVectors(state);
+    const side = dot(
+      {
+        x: pose.position.x - state.position.x,
+        y: pose.position.y - state.position.y,
+        z: pose.position.z - state.position.z,
+      },
+      wings.right,
+    );
+    expect(Math.abs(side)).toBeGreaterThan(2.5);
+    expect(pose.position.y).toBeGreaterThan(state.position.y + 1.2);
     expect(dot(normalize(state.velocity), normalize(noseVector(state)))).toBeGreaterThan(0.99);
     const toCamera = {
       x: pose.position.x - state.position.x,

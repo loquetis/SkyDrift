@@ -5,7 +5,7 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { AudioEngine } from "./audio/AudioEngine";
 import { createFlightState, DEFAULT_PHYSICS, stepFlight, type FlightState } from "./core/physics";
-import { findScenicSpawn } from "./core/terrain";
+import { findScenicSpawn, headingTowardWater } from "./core/terrain";
 import {
   loadSettings,
   nextCamera,
@@ -30,8 +30,8 @@ const renderer = new THREE.WebGLRenderer({
 });
 renderer.setClearColor(0x8fb7d8, 1);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -99,7 +99,7 @@ function makeComposer(): EffectComposer {
   const next = new EffectComposer(renderer);
   next.addPass(new RenderPass(scene, rig.camera));
   if (quality.bloom) {
-    next.addPass(new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.18, 0.55, 0.88));
+    next.addPass(new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.12, 0.32, 1.55));
   }
   next.addPass(new OutputPass());
   next.setSize(window.innerWidth, window.innerHeight);
@@ -131,7 +131,7 @@ function spawnFlight(): FlightState {
   const spawn = findScenicSpawn(world.field);
   return createFlightState({
     position: { x: spawn.x, y: spawn.y, z: spawn.z },
-    yaw: 0.35,
+    yaw: headingTowardWater(world.field, spawn.x, spawn.z, 0.72),
     throttle: 0.55,
     airspeed: 42,
   });
@@ -186,7 +186,7 @@ function syncFlyerMesh(): void {
 }
 
 function frame(now: number): void {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
   last = now;
   attractTime += dt;
 
@@ -256,12 +256,15 @@ function frame(now: number): void {
     flyer.updatePose(flight.pitch, flight.roll, sample.yaw, attractTime, flight.airspeed);
   }
 
+  flyer.group.visible = flying && !paused;
   syncFlyerMesh();
   const attract = !flying;
   rig.update(settings.cameraMode, flyer.group, dt, sample.lookYaw, sample.lookPitch, attract);
+  const cameraFloor = world.surfaceY(rig.camera.position.x, rig.camera.position.z) + 7;
+  if (rig.camera.position.y < cameraFloor) rig.camera.position.y = cameraFloor;
   world.update(rig.camera, flyer.group.position, look, attractTime);
 
-  const fog = new THREE.Color(look.fog[0], look.fog[1], look.fog[2]);
+  const fog = new THREE.Color().setRGB(look.fog[0], look.fog[1], look.fog[2], THREE.SRGBColorSpace);
   scene.fog = new THREE.Fog(fog, look.fogNear, look.fogFar);
   renderer.setClearColor(fog, 1);
 
@@ -292,8 +295,7 @@ function frame(now: number): void {
     flying,
   });
 
-  if (quality.bloom) composer.render();
-  else renderer.render(scene, rig.camera);
+  composer.render();
   requestAnimationFrame(frame);
 }
 
