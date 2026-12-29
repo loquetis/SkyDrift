@@ -59,7 +59,7 @@ export class Flyer {
     });
   }
 
-  updatePose(pitch: number, roll: number, yaw: number, time: number, speed: number): void {
+  updatePose(pitch: number, roll: number, yaw: number, time: number, speed: number, chaseView = false): void {
     if (!this.ready) return;
     const breathe = Math.sin(time * 1.45) * 0.025;
     const sway = Math.sin(time * 0.8) * 0.03;
@@ -73,7 +73,9 @@ export class Flyer {
 
     this.poseBone("spine_02", breathe + pitch * 0.04, yaw * 0.03, -roll * 0.06);
     this.poseBone("spine_03", breathe * 0.6, yaw * 0.04, -roll * 0.05);
-    this.poseBone("Head", 0.16 - pitch * 0.08, yaw * 0.06, roll * 0.04);
+    // Chase Cam looks over the shoulders, so lift the crown until the hair clears them.
+    const headPitch = chaseView ? -0.52 : 0.16;
+    this.poseBone("Head", headPitch - pitch * 0.08, yaw * 0.06, roll * 0.04);
 
     // Arms trail beside the body, hands flat. Feet point back along the flight line.
     this.poseBone("upperarm_l", -0.08, 0.04, -1.15);

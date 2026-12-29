@@ -235,7 +235,7 @@ function frame(now: number): void {
       world.surfaceY(flight.position.x, flight.position.z),
     );
     flight.position.y = world.surfaceY(flight.position.x, flight.position.z) + 52 + Math.sin(attractTime * 0.3) * 4;
-    flyer.updatePose(0.02, Math.sin(attractTime * 0.4) * 0.18, 0, attractTime, flight.airspeed);
+    flyer.updatePose(0.02, Math.sin(attractTime * 0.4) * 0.18, 0, attractTime, flight.airspeed, settings.cameraMode === "chase");
   } else if (!paused) {
     const surface = world.surfaceY(flight.position.x, flight.position.z);
     flight = stepFlight(
@@ -255,7 +255,7 @@ function frame(now: number): void {
       },
       surface,
     );
-    flyer.updatePose(flight.pitch, flight.roll, sample.yaw, attractTime, flight.airspeed);
+    flyer.updatePose(flight.pitch, flight.roll, sample.yaw, attractTime, flight.airspeed, settings.cameraMode === "chase");
   }
 
   flyer.group.visible = flying && !paused;
