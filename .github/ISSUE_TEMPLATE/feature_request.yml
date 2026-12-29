@@ -1,0 +1,57 @@
+name: Feature request
+description: Suggest an idea for SkyDrift
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for suggesting an improvement to SkyDrift.
+  - type: input
+    id: version
+    attributes:
+      label: SkyDrift version
+      description: Version you are using, if relevant (for example 1.1.2).
+      placeholder: "1.1.2"
+    validations:
+      required: false
+  - type: dropdown
+    id: os
+    attributes:
+      label: OS / platform
+      description: Where would this apply?
+      options:
+        - Windows
+        - Browser (local Vite dev server)
+        - All platforms
+        - Other
+    validations:
+      required: false
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or motivation
+      description: What is missing or frustrating today?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: What would you like SkyDrift to do?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Other approaches or workarounds you have tried.
+    validations:
+      required: false
+  - type: textarea
+    id: extra
+    attributes:
+      label: Additional context
+      description: Mockups, screenshots, or other details.
+    validations:
+      required: false
