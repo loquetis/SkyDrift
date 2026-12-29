@@ -1,0 +1,75 @@
+name: Bug report
+description: Report a problem in SkyDrift
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Please include enough detail to reproduce it.
+        For security issues, do not use this form — follow the [security policy](https://github.com/loquetis/SkyDrift/security/policy) instead.
+  - type: input
+    id: version
+    attributes:
+      label: SkyDrift version
+      description: Version from the README, release tag, or game build (for example 1.1.2).
+      placeholder: "1.1.2"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: OS / platform
+      description: Where did the problem happen?
+      options:
+        - Windows 11
+        - Windows 10
+        - Other Windows
+        - Browser (local Vite dev server)
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: runtime
+    attributes:
+      label: How are you running SkyDrift?
+      options:
+        - Windows installer (setup.exe)
+        - Windows portable executable
+        - Electron (`npm start` after a production build)
+        - Browser (`npm run dev`)
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What did you do, in order?
+      placeholder: |
+        1. Start SkyDrift
+        2. ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What should have happened?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / screenshots
+      description: Paste relevant logs or attach screenshots. You can drag images into this field.
+    validations:
+      required: false

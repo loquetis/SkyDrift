@@ -66,3 +66,7 @@ Chase Cam sits just behind the smaller flyer, with the head visible and the hori
 - `npm run typecheck` — strict TypeScript check
 - `npm test` — unit tests for physics, tricks, camera, input, terrain, scenery, and audio
 - `npm run build` — typecheck plus production web and Electron build
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to report bugs, suggest features, and open pull requests. Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
