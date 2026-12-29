@@ -53,11 +53,10 @@ export function padBrightness(params: AdaptiveAudioParams): number {
 }
 
 export function padCutoffHz(params: AdaptiveAudioParams): number {
-  return 420 + padBrightness(params) * 1800 + params.airspeed * 4;
+  return 680 + padBrightness(params) * 1600;
 }
 
 export function motifIntervalMs(params: AdaptiveAudioParams, style: SoundscapeStyle): number {
-  const base = style === "pianoDrift" ? 2400 : 3400;
-  const speed = clamp01((params.airspeed - 26) / 50);
-  return base - speed * 700 + params.night * 500;
+  const base = style === "pianoDrift" ? 2600 : 3600;
+  return base + params.night * 500;
 }

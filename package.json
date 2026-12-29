@@ -1,7 +1,7 @@
 {
   "name": "skydrift",
   "productName": "SkyDrift",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Relaxing 3D Windows PC flight game with procedurally generated sky and scenery, gamepad + keyboard/mouse controls, and adaptive ambient music.",
   "author": "SkyDrift",
   "license": "MIT",

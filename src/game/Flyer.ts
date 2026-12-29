@@ -1,209 +1,241 @@
 import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+
+const SKIN_BONES = new Set([
+  "neck_01",
+  "Head",
+  "hand_l",
+  "hand_r",
+  "index_01_l",
+  "index_02_l",
+  "index_03_l",
+  "index_01_r",
+  "index_02_r",
+  "index_03_r",
+  "middle_01_l",
+  "middle_02_l",
+  "middle_03_l",
+  "middle_01_r",
+  "middle_02_r",
+  "middle_03_r",
+  "pinky_01_l",
+  "pinky_02_l",
+  "pinky_03_l",
+  "pinky_01_r",
+  "pinky_02_r",
+  "pinky_03_r",
+  "ring_01_l",
+  "ring_02_l",
+  "ring_03_l",
+  "ring_01_r",
+  "ring_02_r",
+  "ring_03_r",
+  "thumb_01_l",
+  "thumb_02_l",
+  "thumb_03_l",
+  "thumb_01_r",
+  "thumb_02_r",
+  "thumb_03_r",
+]);
+
+const BOOT_BONES = new Set(["foot_l", "foot_r", "ball_l", "ball_r", "ball_leaf_l", "ball_leaf_r"]);
 
 export class Flyer {
   readonly group = new THREE.Group();
-  private readonly torso: THREE.Group;
-  private readonly head: THREE.Mesh;
-  private readonly armL: THREE.Group;
-  private readonly armR: THREE.Group;
-  private readonly cape: THREE.Mesh;
-  private readonly scarf: THREE.Mesh;
-  private readonly capeBase: Float32Array;
-  private readonly scarfBase: Float32Array;
-  private readonly streaks: THREE.Points;
-  private readonly streakPos: Float32Array;
-  private streakCount = 0;
-  private readonly maxStreaks = 36;
+  private readonly modelRoot = new THREE.Group();
+  private readonly bones = new Map<string, THREE.Bone>();
+  private readonly rest = new Map<string, THREE.Quaternion>();
+  private hair: THREE.Object3D | null = null;
+  private ready = false;
+  private readonly basePosition = new THREE.Vector3();
 
   constructor() {
-    const skin = new THREE.MeshStandardMaterial({ color: 0xe0a878, roughness: 0.58, metalness: 0.02 });
-    const suit = new THREE.MeshStandardMaterial({ color: 0x3d8fd4, roughness: 0.36, metalness: 0.06, emissive: 0x163a5c, emissiveIntensity: 0.18 });
-    const accent = new THREE.MeshStandardMaterial({ color: 0xe08a3c, roughness: 0.4, metalness: 0.08 });
-    const cloth = new THREE.MeshStandardMaterial({
-      color: 0xc4332a,
-      roughness: 0.68,
-      metalness: 0.02,
-      side: THREE.DoubleSide,
+    this.group.add(this.modelRoot);
+    const fill = new THREE.PointLight(0xfff4e4, 1.8, 10, 1.4);
+    fill.position.set(0.2, 1.4, 1.8);
+    this.group.add(fill);
+    void this.load().catch((err: unknown) => {
+      console.error("Flyer load failed", err);
     });
-    const hair = new THREE.MeshStandardMaterial({ color: 0x2a2118, roughness: 0.82 });
-    const boot = new THREE.MeshStandardMaterial({ color: 0x1c2430, roughness: 0.5 });
-
-    this.torso = new THREE.Group();
-    this.group.add(this.torso);
-
-    const chest = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.72, 6, 12), suit);
-    chest.rotation.x = Math.PI / 2;
-    chest.castShadow = true;
-    this.torso.add(chest);
-
-    const shoulders = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), suit);
-    shoulders.scale.set(1.55, 0.72, 0.85);
-    shoulders.position.z = -0.28;
-    this.torso.add(shoulders);
-
-    const hips = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), suit);
-    hips.scale.set(1.05, 0.78, 1.05);
-    hips.position.z = 0.38;
-    this.torso.add(hips);
-
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.12, 8), skin);
-    neck.rotation.x = Math.PI / 2;
-    neck.position.set(0, 0.02, -0.62);
-    this.torso.add(neck);
-
-    this.head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 12), skin);
-    this.head.scale.set(0.92, 1.05, 1.08);
-    this.head.position.set(0, 0.05, -0.78);
-    this.head.castShadow = true;
-    this.torso.add(this.head);
-    const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.125, 12, 10), hair);
-    hairCap.scale.set(1.02, 0.7, 1.08);
-    hairCap.position.set(0, 0.12, -0.76);
-    this.torso.add(hairCap);
-
-    this.armL = this.makeArm(-1, suit, skin);
-    this.armR = this.makeArm(1, suit, skin);
-    this.torso.add(this.armL, this.armR);
-
-    this.torso.add(this.makeLeg(-1, suit, boot), this.makeLeg(1, suit, boot));
-
-    const belt = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.022, 8, 16), accent);
-    belt.rotation.x = Math.PI / 2;
-    belt.position.z = 0.16;
-    this.torso.add(belt);
-
-    const capeGeo = new THREE.PlaneGeometry(0.62, 1.35, 8, 14);
-    capeGeo.rotateX(Math.PI / 2);
-    this.cape = new THREE.Mesh(capeGeo, cloth);
-    this.cape.position.set(0, 0.02, 0.78);
-    this.cape.castShadow = true;
-    this.torso.add(this.cape);
-    this.capeBase = Float32Array.from(capeGeo.attributes.position!.array as Float32Array);
-
-    const scarfGeo = new THREE.PlaneGeometry(0.1, 0.62, 2, 8);
-    scarfGeo.rotateX(Math.PI / 2);
-    this.scarf = new THREE.Mesh(scarfGeo, accent);
-    this.scarf.position.set(0.07, 0.12, -0.28);
-    this.torso.add(this.scarf);
-    this.scarfBase = Float32Array.from(scarfGeo.attributes.position!.array as Float32Array);
-
-    this.group.scale.setScalar(4.15);
-
-    this.streakPos = new Float32Array(this.maxStreaks * 3);
-    const streakGeo = new THREE.BufferGeometry();
-    streakGeo.setAttribute("position", new THREE.BufferAttribute(this.streakPos, 3));
-    this.streaks = new THREE.Points(
-      streakGeo,
-      new THREE.PointsMaterial({
-        map: makeSoftSprite(),
-        color: 0xf4fbff,
-        size: 0.35,
-        transparent: true,
-        opacity: 0.16,
-        depthWrite: false,
-        sizeAttenuation: true,
-      }),
-    );
-    this.streaks.frustumCulled = false;
-    this.streaks.visible = false;
-  }
-
-  getTrail(): THREE.Points {
-    return this.streaks;
   }
 
   updatePose(pitch: number, roll: number, yaw: number, time: number, speed: number): void {
-    const breathe = Math.sin(time * 1.6) * 0.01;
-    const sway = Math.sin(time * 0.9) * 0.025;
-    this.torso.rotation.x = pitch * 0.16 + breathe;
-    this.torso.rotation.z = -roll * 0.2;
-    this.torso.rotation.y = yaw * 0.04 + sway * 0.12;
-    this.head.rotation.x = -pitch * 0.3;
-    this.head.rotation.z = roll * 0.1;
-    this.armL.rotation.z = 0.42 + roll * 0.1 + Math.sin(time * 1.4) * 0.025;
-    this.armR.rotation.z = -0.42 + roll * 0.1 + Math.sin(time * 1.4 + 0.4) * 0.025;
-    this.armL.rotation.x = -0.08 - pitch * 0.08;
-    this.armR.rotation.x = -0.08 - pitch * 0.08;
-    this.rippleCloth(this.cape, this.capeBase, time, speed, 0.13);
-    this.rippleCloth(this.scarf, this.scarfBase, time * 1.3, speed, 0.06);
-  }
+    if (!this.ready) return;
+    const breathe = Math.sin(time * 1.45) * 0.025;
+    const sway = Math.sin(time * 0.8) * 0.03;
+    this.modelRoot.rotation.z = -roll * 0.08 + sway * 0.15;
+    this.modelRoot.position.set(
+      this.basePosition.x,
+      this.basePosition.y + Math.sin(time * 1.2) * 0.015,
+      this.basePosition.z,
+    );
 
-  updateTrail(active: boolean, origin: THREE.Vector3, back: THREE.Vector3): void {
-    if (!active) {
-      this.streakCount = Math.max(0, this.streakCount - 2);
-    } else if (this.streakCount < this.maxStreaks) {
-      this.streakCount += 1;
+    this.poseBone("spine_02", breathe + pitch * 0.04, yaw * 0.03, -roll * 0.06);
+    this.poseBone("spine_03", breathe * 0.6, yaw * 0.04, -roll * 0.05);
+    this.poseBone("Head", -0.18 - pitch * 0.12 + Math.sin(time * 1.1) * 0.02, yaw * 0.08, roll * 0.06);
+
+    const bank = roll * 0.22;
+    const flutter = 0.04 + Math.min(1, speed / 70) * 0.05;
+    this.poseBone("upperarm_l", 0.18 + Math.sin(time * 1.6) * flutter, 0.08, 0.42 + bank);
+    this.poseBone("upperarm_r", 0.18 + Math.sin(time * 1.6 + 0.4) * flutter, -0.08, -0.42 + bank);
+    this.poseBone("lowerarm_l", 0.12, 0.05, 0.18 + bank * 0.4);
+    this.poseBone("lowerarm_r", 0.12, -0.05, -0.18 + bank * 0.4);
+    this.poseBone("thigh_l", 0.08 + Math.sin(time * 1.15) * 0.02, 0.02, 0.06 + roll * 0.04);
+    this.poseBone("thigh_r", 0.08 + Math.sin(time * 1.15 + 0.5) * 0.02, -0.02, -0.06 + roll * 0.04);
+    this.poseBone("calf_l", 0.12, 0, 0);
+    this.poseBone("calf_r", 0.12, 0, 0);
+
+    if (this.hair) {
+      this.hair.rotation.x = Math.sin(time * 6.4) * 0.03 * (0.6 + Math.min(1, speed / 70));
+      this.hair.rotation.z = Math.sin(time * 5.1) * 0.02;
     }
-    for (let i = this.streakCount - 1; i > 0; i -= 1) {
-      this.streakPos[i * 3] = this.streakPos[(i - 1) * 3]!;
-      this.streakPos[i * 3 + 1] = this.streakPos[(i - 1) * 3 + 1]!;
-      this.streakPos[i * 3 + 2] = this.streakPos[(i - 1) * 3 + 2]!;
+  }
+
+  private async load(): Promise<void> {
+    const loader = new GLTFLoader();
+    const base = import.meta.env.BASE_URL;
+    const [bodyGltf, hairGltf] = await Promise.all([
+      loader.loadAsync(`${base}models/flyer.glb`),
+      loader.loadAsync(`${base}models/flyer-hair.glb`),
+    ]);
+
+    const body = bodyGltf.scene;
+    let bodyMesh: THREE.SkinnedMesh | null = null;
+    body.traverse((obj) => {
+      if ((obj as THREE.Bone).isBone) {
+        const bone = obj as THREE.Bone;
+        this.bones.set(bone.name, bone);
+        this.rest.set(bone.name, bone.quaternion.clone());
+      }
+      if ((obj as THREE.SkinnedMesh).isSkinnedMesh) {
+        const mesh = obj as THREE.SkinnedMesh;
+        mesh.castShadow = true;
+        mesh.frustumCulled = false;
+        if (mesh.name.includes("Sphere") || mesh.name.toLowerCase().includes("superhero") || !bodyMesh) {
+          if (!mesh.name.startsWith("Face")) bodyMesh = mesh;
+        }
+      }
+    });
+
+    const suitMesh = bodyMesh as THREE.SkinnedMesh | null;
+    if (suitMesh) this.dressAsFlightSuit(suitMesh);
+
+    const hairScene = hairGltf.scene;
+    hairScene.traverse((obj) => {
+      if ((obj as THREE.Bone).isBone) {
+        const bone = obj as THREE.Bone;
+        const key = `hair:${bone.name}`;
+        this.bones.set(key, bone);
+        this.rest.set(key, bone.quaternion.clone());
+      }
+      if ((obj as THREE.SkinnedMesh).isSkinnedMesh) {
+        const hairMesh = obj as THREE.SkinnedMesh;
+        hairMesh.frustumCulled = false;
+        hairMesh.castShadow = true;
+        const mat = hairMesh.material as THREE.MeshStandardMaterial;
+        mat.color = new THREE.Color(0x3a271c);
+        mat.roughness = 0.72;
+        mat.metalness = 0.02;
+        this.hair = hairMesh;
+      }
+    });
+
+    // Stand the rig on its belly: head toward local -Z, back toward +Y.
+    body.rotation.x = -Math.PI / 2;
+    body.rotation.z = Math.PI;
+    hairScene.rotation.x = -Math.PI / 2;
+    hairScene.rotation.z = Math.PI;
+    this.modelRoot.add(body, hairScene);
+    this.modelRoot.scale.setScalar(2.05);
+    this.ready = true;
+    this.updatePose(0, 0, 0, 0, 40);
+    this.centerModel();
+  }
+
+  private centerModel(): void {
+    this.group.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(this.modelRoot);
+    const centerWorld = box.getCenter(new THREE.Vector3());
+    const centerLocal = this.group.worldToLocal(centerWorld.clone());
+    this.modelRoot.position.sub(centerLocal);
+    // Keep the torso near the flight origin after the flying pose.
+    this.modelRoot.position.z += 0.05;
+    this.basePosition.copy(this.modelRoot.position);
+  }
+
+  private poseBone(name: string, x: number, y: number, z: number): void {
+    this.applyBone(name, x, y, z);
+    this.applyBone(`hair:${name}`, x, y, z);
+  }
+
+  private applyBone(name: string, x: number, y: number, z: number): void {
+    const bone = this.bones.get(name);
+    const rest = this.rest.get(name);
+    if (!bone || !rest) return;
+    bone.quaternion.copy(rest);
+    bone.rotateX(x);
+    bone.rotateY(y);
+    bone.rotateZ(z);
+  }
+
+  private dressAsFlightSuit(mesh: THREE.SkinnedMesh): void {
+    const source = mesh.material as THREE.MeshStandardMaterial;
+    const material = source.clone();
+    material.roughness = 0.48;
+    material.metalness = 0.04;
+
+    const geometry = mesh.geometry;
+    const skinIndex = geometry.getAttribute("skinIndex");
+    const skinWeight = geometry.getAttribute("skinWeight");
+    const position = geometry.getAttribute("position");
+    const bones = mesh.skeleton.bones;
+    const mask = new Float32Array(position.count);
+
+    const kindOf = (boneIndex: number): number => {
+      const name = bones[boneIndex]?.name ?? "";
+      if (SKIN_BONES.has(name) || name.includes("leaf") || name === "Head" || name.startsWith("neck")) return 1;
+      if (BOOT_BONES.has(name)) return 2;
+      return 0;
+    };
+
+    for (let i = 0; i < position.count; i += 1) {
+      let skin = 0;
+      let boot = 0;
+      for (let k = 0; k < 4; k += 1) {
+        const weight = skinWeight.getComponent(i, k);
+        const kind = kindOf(skinIndex.getComponent(i, k));
+        if (kind === 1) skin += weight;
+        if (kind === 2) boot += weight;
+      }
+      // 0 suit, 1 bare skin, 2 boots. Mixed weights keep a soft cuff at the wrists and ankles.
+      if (skin > 0.45) mask[i] = 1;
+      else if (boot > 0.4) mask[i] = 2;
+      else mask[i] = 0;
     }
-    this.streakPos[0] = origin.x + back.x * 0.8;
-    this.streakPos[1] = origin.y + back.y * 0.8;
-    this.streakPos[2] = origin.z + back.z * 0.8;
-    this.streaks.geometry.attributes.position!.needsUpdate = true;
-    this.streaks.geometry.setDrawRange(0, this.streakCount);
-    this.streaks.visible = active && this.streakCount > 2;
-  }
+    geometry.setAttribute("suitMask", new THREE.BufferAttribute(mask, 1));
 
-  private makeArm(side: number, suit: THREE.Material, skin: THREE.Material): THREE.Group {
-    const arm = new THREE.Group();
-    arm.position.set(side * 0.2, 0.01, -0.3);
-    const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.34, 4, 8), suit);
-    upper.rotation.z = side * 1.15;
-    upper.rotation.x = Math.PI / 2.4;
-    upper.position.set(side * 0.22, -0.01, -0.16);
-    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.3, 4, 8), suit);
-    forearm.rotation.x = Math.PI / 2;
-    forearm.position.set(side * 0.4, -0.02, -0.42);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 8), skin);
-    hand.position.set(side * 0.42, -0.02, -0.64);
-    arm.add(upper, forearm, hand);
-    arm.castShadow = true;
-    return arm;
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader = `attribute float suitMask;\nvarying float vSuitMask;\nvarying vec3 vBindPos;\n${shader.vertexShader}`;
+      shader.vertexShader = shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\nvSuitMask = suitMask;\nvBindPos = position;",
+      );
+      shader.fragmentShader = `varying float vSuitMask;\nvarying vec3 vBindPos;\n${shader.fragmentShader}`;
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <map_fragment>",
+        `#include <map_fragment>
+        if (vSuitMask > 1.5) {
+          diffuseColor.rgb = vec3(0.07, 0.09, 0.13);
+        } else if (vSuitMask < 0.5) {
+          vec3 suit = vec3(0.10, 0.34, 0.58);
+          float stripe = step(0.15, abs(vBindPos.x)) * step(0.78, vBindPos.y) * step(vBindPos.y, 1.28);
+          suit = mix(suit, vec3(0.86, 0.52, 0.18), stripe);
+          diffuseColor.rgb = suit;
+        }`,
+      );
+    };
+    material.customProgramCacheKey = () => "skydrift-flight-suit";
+    material.needsUpdate = true;
+    mesh.material = material;
   }
-
-  private makeLeg(side: number, suit: THREE.Material, boot: THREE.Material): THREE.Group {
-    const leg = new THREE.Group();
-    leg.position.set(side * 0.08, -0.02, 0.46);
-    const limb = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.46, 4, 8), suit);
-    limb.rotation.x = Math.PI / 2;
-    limb.position.z = 0.26;
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, 0.16), boot);
-    foot.position.set(0, -0.015, 0.56);
-    leg.add(limb, foot);
-    return leg;
-  }
-
-  private rippleCloth(mesh: THREE.Mesh, base: Float32Array, time: number, speed: number, amp: number): void {
-    const pos = mesh.geometry.attributes.position!;
-    const wind = 0.55 + Math.min(1, speed / 70) * 0.8;
-    for (let i = 0; i < pos.count; i += 1) {
-      const x = base[i * 3]!;
-      const y = base[i * 3 + 1]!;
-      const z = base[i * 3 + 2]!;
-      const along = Math.max(0, z);
-      const wave = Math.sin(z * 5.4 + time * 7.2 + x * 2.4) * amp * wind * (0.35 + along);
-      const sway = Math.sin(time * 3.1 + z * 2.2) * 0.04 * wind * along;
-      pos.setXYZ(i, x + sway, y + wave * 0.45 - along * 0.08, z + wave * 0.2);
-    }
-    pos.needsUpdate = true;
-    mesh.geometry.computeVertexNormals();
-  }
-}
-
-function makeSoftSprite(): THREE.CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = 64;
-  canvas.height = 64;
-  const ctx = canvas.getContext("2d")!;
-  const gradient = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
-  gradient.addColorStop(0, "rgba(255,255,255,0.9)");
-  gradient.addColorStop(1, "rgba(255,255,255,0)");
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, 64, 64);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.needsUpdate = true;
-  return texture;
 }

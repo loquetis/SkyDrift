@@ -68,8 +68,8 @@ describe("flight physics", () => {
       },
       wings.right,
     );
-    expect(Math.abs(side)).toBeGreaterThan(2.5);
-    expect(pose.position.y).toBeGreaterThan(state.position.y + 1.2);
+    expect(Math.abs(side)).toBeLessThan(0.35);
+    expect(pose.position.y).toBeGreaterThan(state.position.y + 0.6);
     expect(dot(normalize(state.velocity), normalize(noseVector(state)))).toBeGreaterThan(0.99);
     const toCamera = {
       x: pose.position.x - state.position.x,

@@ -64,6 +64,7 @@ let flight: FlightState = spawnFlight();
 let flying = false;
 let paused = false;
 let attractTime = 0;
+let rigReady = false;
 let cycleElapsed = 0;
 let last = performance.now();
 const demo = new URLSearchParams(window.location.search).get("demo");
@@ -168,12 +169,13 @@ function applyDemo(mode: string): void {
   if (mode === "sunset") settings.timeOfDay = "sunset";
   if (mode === "night") settings.timeOfDay = "starlitNight";
   if (mode === "horizon") settings.cameraMode = "horizon";
+  if (mode === "side") settings.cameraMode = "wing";
   if (mode === "controls") {
     paused = true;
     hud.setPaused(true);
   }
-  if (mode === "golden" || mode === "sunset" || mode === "night" || mode === "horizon") {
-    settings.cameraMode = mode === "horizon" ? "horizon" : "chase";
+  if (mode === "golden" || mode === "sunset" || mode === "night" || mode === "horizon" || mode === "side") {
+    settings.cameraMode = mode === "horizon" ? "horizon" : mode === "side" ? "wing" : "chase";
     flight.throttle = 0.92;
     flight.airspeed = 68;
     flight.boosting = true;
@@ -258,6 +260,10 @@ function frame(now: number): void {
 
   flyer.group.visible = flying && !paused;
   syncFlyerMesh();
+  if (!rigReady) {
+    rig.snapTo(flyer.group);
+    rigReady = true;
+  }
   const attract = !flying;
   rig.update(settings.cameraMode, flyer.group, dt, sample.lookYaw, sample.lookPitch, attract);
   const cameraFloor = world.surfaceY(rig.camera.position.x, rig.camera.position.z) + 7;

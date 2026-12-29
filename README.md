@@ -1,6 +1,8 @@
-# SkyDrift v1.1.0
+# SkyDrift v1.1.1
 
 Relaxing standalone Windows PC 3D flight game. Fly as a person over procedurally generated infinite scenery, with gamepad and keyboard/mouse controls and an adaptive ambient soundtrack.
+
+The flyer uses the CC0 Superhero Male body and Simple Parted hair from Quaternius Universal Base Characters, posed in a flight suit with no cape. Credit: Quaternius (https://quaternius.com), CC0 1.0. The license text is in `public/models/QUATERNIUS-LICENSE.txt`.
 
 ## Play
 
