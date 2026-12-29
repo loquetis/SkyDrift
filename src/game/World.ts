@@ -356,15 +356,24 @@ export class World {
     this.group.add(this.clouds);
 
     this.birds = new THREE.Group();
-    const birdMat = new THREE.MeshBasicMaterial({ color: 0x2b241c });
+    const birdMat = new THREE.MeshBasicMaterial({ color: 0x3a2c24, side: THREE.DoubleSide });
+    const wingGeo = makeBirdWingGeometry();
+    const bodyGeo = makeBirdBodyGeometry();
     for (let i = 0; i < this.quality.birdCount; i += 1) {
       const bird = new THREE.Group();
-      const wingL = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.04, 0.28), birdMat);
-      wingL.position.x = -0.7;
-      const wingR = wingL.clone();
-      wingR.position.x = 0.7;
-      bird.add(wingL, wingR);
-      bird.userData = { phase: i * 0.7, radius: 40 + i * 8, height: 18 + (i % 5) * 6 };
+      const body = new THREE.Mesh(bodyGeo, birdMat);
+      const wingL = new THREE.Mesh(wingGeo, birdMat);
+      const wingR = new THREE.Mesh(wingGeo, birdMat);
+      wingR.scale.x = -1;
+      bird.add(body, wingL, wingR);
+      bird.scale.setScalar(2.6 + (i % 3) * 0.35);
+      bird.userData = {
+        phase: i * 0.7,
+        radius: 48 + i * 9,
+        height: 16 + (i % 5) * 7,
+        wingL,
+        wingR,
+      };
       this.birds.add(bird);
     }
     this.group.add(this.birds);
@@ -411,15 +420,19 @@ export class World {
 
   private updateBirds(pos: THREE.Vector3, time: number): void {
     this.birds.children.forEach((bird) => {
-      const d = bird.userData as { phase: number; radius: number; height: number };
+      const d = bird.userData as {
+        phase: number;
+        radius: number;
+        height: number;
+        wingL: THREE.Mesh;
+        wingR: THREE.Mesh;
+      };
       const a = time * 0.18 + d.phase;
-      bird.position.set(pos.x + Math.cos(a) * d.radius, pos.y + d.height * 0.15, pos.z + Math.sin(a) * d.radius);
-      bird.rotation.y = -a;
-      const flap = Math.sin(time * 8 + d.phase) * 0.5;
-      const left = bird.children[0];
-      const right = bird.children[1];
-      if (left) left.rotation.z = flap;
-      if (right) right.rotation.z = -flap;
+      bird.position.set(pos.x + Math.cos(a) * d.radius, pos.y + d.height, pos.z + Math.sin(a) * d.radius);
+      bird.rotation.y = -a + Math.PI / 2;
+      const flap = 0.18 + Math.sin(time * 2.4 + d.phase) * 0.22;
+      d.wingL.rotation.z = flap;
+      d.wingR.rotation.z = -flap;
     });
   }
 
@@ -488,6 +501,33 @@ function makeBroadleafGeometry(): THREE.BufferGeometry {
   crown.scale(1.15, 0.9, 1.1);
   crown.translate(0, 2.55, 0);
   return mergeGeometries([trunk, crown], [srgbColor(0.36, 0.24, 0.14), srgbColor(0.24, 0.5, 0.2)]);
+}
+
+function makeBirdWingGeometry(): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  shape.moveTo(0.05, 0.05);
+  shape.lineTo(1.15, 0.2);
+  shape.quadraticCurveTo(1.7, 0.08, 1.55, -0.12);
+  shape.lineTo(0.85, -0.08);
+  shape.lineTo(0.12, -0.1);
+  shape.closePath();
+  const geo = new THREE.ShapeGeometry(shape);
+  geo.rotateX(-Math.PI / 2);
+  return geo;
+}
+
+function makeBirdBodyGeometry(): THREE.BufferGeometry {
+  const body = new THREE.SphereGeometry(0.15, 7, 5);
+  body.scale(0.72, 0.58, 1.85);
+  const head = new THREE.SphereGeometry(0.08, 6, 4);
+  head.translate(0, 0.03, 0.3);
+  const tail = new THREE.ConeGeometry(0.11, 0.38, 4);
+  tail.rotateX(-Math.PI / 2);
+  tail.translate(0, 0.01, -0.4);
+  return mergeGeometries(
+    [body, head, tail],
+    [srgbColor(0.23, 0.17, 0.14), srgbColor(0.23, 0.17, 0.14), srgbColor(0.23, 0.17, 0.14)],
+  );
 }
 
 function makeGrassGeometry(): THREE.BufferGeometry {

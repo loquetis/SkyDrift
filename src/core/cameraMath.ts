@@ -11,8 +11,8 @@ import {
 } from "./quat";
 
 /** Chase camera sits directly behind and slightly above the flyer. */
-export const CHASE_OFFSET: Vec3 = { x: 0, y: 1.55, z: 5.6 };
-export const CHASE_LOOK: Vec3 = { x: 0, y: 0.18, z: -6.2 };
+export const CHASE_OFFSET: Vec3 = { x: 0, y: 3.05, z: 7.6 };
+export const CHASE_LOOK: Vec3 = { x: 0, y: 0.12, z: -1.7 };
 export const HORIZON_OFFSET: Vec3 = { x: 0, y: 0.22, z: -3.15 };
 export const HORIZON_LOOK: Vec3 = { x: 0, y: 0.08, z: -10 };
 export const SIDE_OFFSET: Vec3 = { x: 6.4, y: 0.45, z: 0.2 };

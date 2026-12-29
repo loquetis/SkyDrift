@@ -63,6 +63,7 @@ export class Flyer {
     if (!this.ready) return;
     const breathe = Math.sin(time * 1.45) * 0.025;
     const sway = Math.sin(time * 0.8) * 0.03;
+    this.modelRoot.rotation.y = Math.PI;
     this.modelRoot.rotation.z = -roll * 0.08 + sway * 0.15;
     this.modelRoot.position.set(
       this.basePosition.x,
@@ -72,18 +73,21 @@ export class Flyer {
 
     this.poseBone("spine_02", breathe + pitch * 0.04, yaw * 0.03, -roll * 0.06);
     this.poseBone("spine_03", breathe * 0.6, yaw * 0.04, -roll * 0.05);
-    this.poseBone("Head", -0.18 - pitch * 0.12 + Math.sin(time * 1.1) * 0.02, yaw * 0.08, roll * 0.06);
+    this.poseBone("Head", 0.16 - pitch * 0.08, yaw * 0.06, roll * 0.04);
 
-    const bank = roll * 0.22;
-    const flutter = 0.04 + Math.min(1, speed / 70) * 0.05;
-    this.poseBone("upperarm_l", 0.18 + Math.sin(time * 1.6) * flutter, 0.08, 0.42 + bank);
-    this.poseBone("upperarm_r", 0.18 + Math.sin(time * 1.6 + 0.4) * flutter, -0.08, -0.42 + bank);
-    this.poseBone("lowerarm_l", 0.12, 0.05, 0.18 + bank * 0.4);
-    this.poseBone("lowerarm_r", 0.12, -0.05, -0.18 + bank * 0.4);
-    this.poseBone("thigh_l", 0.08 + Math.sin(time * 1.15) * 0.02, 0.02, 0.06 + roll * 0.04);
-    this.poseBone("thigh_r", 0.08 + Math.sin(time * 1.15 + 0.5) * 0.02, -0.02, -0.06 + roll * 0.04);
-    this.poseBone("calf_l", 0.12, 0, 0);
-    this.poseBone("calf_r", 0.12, 0, 0);
+    // Arms trail beside the body, hands flat. Feet point back along the flight line.
+    this.poseBone("upperarm_l", -0.08, 0.04, -1.15);
+    this.poseBone("upperarm_r", -0.08, -0.04, 1.15);
+    this.poseBone("lowerarm_l", 0.04, 0, 0);
+    this.poseBone("lowerarm_r", 0.04, 0, 0);
+    this.poseBone("hand_l", 0.05, 0, 0.08);
+    this.poseBone("hand_r", 0.05, 0, -0.08);
+    this.poseBone("thigh_l", 0.02, 0.02, 0.04);
+    this.poseBone("thigh_r", 0.02, -0.02, -0.04);
+    this.poseBone("calf_l", 0.04, 0, 0);
+    this.poseBone("calf_r", 0.04, 0, 0);
+    this.poseBone("foot_l", 1.15, 0, 0);
+    this.poseBone("foot_r", 1.15, 0, 0);
 
     if (this.hair) {
       this.hair.rotation.x = Math.sin(time * 6.4) * 0.03 * (0.6 + Math.min(1, speed / 70));
@@ -140,10 +144,12 @@ export class Flyer {
       }
     });
 
-    // Stand the rig on its belly: head toward local -Z, back toward +Y.
+    // Head toward local -Z (flight forward), back toward +Y, belly down.
     body.rotation.x = -Math.PI / 2;
+    body.rotation.y = Math.PI;
     body.rotation.z = Math.PI;
     hairScene.rotation.x = -Math.PI / 2;
+    hairScene.rotation.y = Math.PI;
     hairScene.rotation.z = Math.PI;
     this.modelRoot.add(body, hairScene);
     this.modelRoot.scale.setScalar(2.05);
@@ -228,8 +234,6 @@ export class Flyer {
           diffuseColor.rgb = vec3(0.07, 0.09, 0.13);
         } else if (vSuitMask < 0.5) {
           vec3 suit = vec3(0.10, 0.34, 0.58);
-          float stripe = step(0.15, abs(vBindPos.x)) * step(0.78, vBindPos.y) * step(vBindPos.y, 1.28);
-          suit = mix(suit, vec3(0.86, 0.52, 0.18), stripe);
           diffuseColor.rgb = suit;
         }`,
       );
