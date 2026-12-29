@@ -52,7 +52,7 @@ export class AudioEngine {
 
     const musicHighpass = this.ctx.createBiquadFilter();
     musicHighpass.type = "highpass";
-    musicHighpass.frequency.value = 240;
+    musicHighpass.frequency.value = 300;
     musicHighpass.Q.value = 0.7;
 
     const delay = this.ctx.createDelay(1.8);
@@ -112,7 +112,7 @@ export class AudioEngine {
 
   private startPads(): void {
     if (!this.ctx || !this.padFilter) return;
-    const freqs = [261.63, 329.63, 392.0, 523.25, 659.25];
+    const freqs = [329.63, 392.0, 493.88, 587.33, 659.25];
     freqs.forEach((freq, i) => {
       const osc = this.ctx!.createOscillator();
       osc.type = "sine";
@@ -147,7 +147,7 @@ export class AudioEngine {
     src.loop = true;
     const highpass = this.ctx.createBiquadFilter();
     highpass.type = "highpass";
-    highpass.frequency.value = 700;
+    highpass.frequency.value = 900;
     highpass.Q.value = 0.6;
     src.connect(highpass);
     highpass.connect(this.windFilter);

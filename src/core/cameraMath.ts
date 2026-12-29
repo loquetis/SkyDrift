@@ -15,7 +15,7 @@ export const CHASE_OFFSET: Vec3 = { x: 0, y: 1.22, z: 3.7 };
 export const CHASE_LOOK: Vec3 = { x: 0, y: -0.38, z: -6.2 };
 export const HORIZON_OFFSET: Vec3 = { x: 0, y: 0.22, z: -3.15 };
 export const HORIZON_LOOK: Vec3 = { x: 0, y: 0.08, z: -10 };
-export const SIDE_OFFSET: Vec3 = { x: 6.4, y: 0.45, z: 0.2 };
+export const SIDE_OFFSET: Vec3 = { x: 4.15, y: 0.32, z: 0.15 };
 
 export interface CameraPose {
   position: Vec3;
@@ -25,7 +25,7 @@ export interface CameraPose {
 /** Follow yaw fully, pitch gently, and only a little bank so the horizon stays calm. */
 export function chaseFollowOrientation(orientation: Quat): Quat {
   const euler = extractEuler(orientation);
-  return orientationFromEuler(euler.pitch * 0.45, euler.yaw, euler.roll * 0.18);
+  return orientationFromEuler(euler.pitch * 0.45, euler.yaw, euler.roll * 0.08);
 }
 
 export function chaseCameraPose(aircraftPos: Vec3, orientation: Quat, extraYaw = 0, extraPitch = 0): CameraPose {

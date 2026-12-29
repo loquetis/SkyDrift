@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SkyDrift v1.1.1</title>
+    <title>SkyDrift v1.1.2</title>
     <link rel="stylesheet" href="/src/ui/styles.css" />
   </head>
   <body>
@@ -15,7 +15,7 @@
         <h1>SkyDrift</h1>
         <p class="tagline">Relaxing infinite flight as a sky traveler over sunlit valleys, lakes, and alpine peaks.</p>
         <button id="btn-fly" class="primary" type="button">Fly</button>
-        <p class="hint">Press Enter or Gamepad A · v1.1.1</p>
+        <p class="hint">Press Enter or Gamepad A · v1.1.2</p>
       </div>
     </div>
 
@@ -26,7 +26,7 @@
           <div class="compass-caret"></div>
         </div>
         <div class="hud-badge" id="input-badge">Keyboard + Mouse</div>
-        <div class="hud-version">v1.1.1</div>
+        <div class="hud-version">v1.1.2</div>
       </div>
       <div class="hud-bottom">
         <div class="readout">
@@ -47,7 +47,7 @@
         </div>
       </div>
       <div class="control-hints" id="control-hints">
-        Keyboard / gamepad flight · Enable mouse yoke in settings · C camera · Esc settings
+        Q/E roll · R flip · Shift speed · C camera · Esc settings
       </div>
     </div>
 
@@ -117,10 +117,12 @@
                 <ul>
                   <li>Left stick — pitch &amp; roll</li>
                   <li>Right stick — look around</li>
-                  <li>RT / LT — flying speed up / down</li>
-                  <li>RB / LB — yaw right / left</li>
+                  <li>RT / LT — flying speed, up to 10× cruise max</li>
+                  <li>RB / LB — barrel roll right / left</li>
+                  <li>D-pad left / right — yaw</li>
+                  <li>Y — full forward flip</li>
                   <li>A — gentle level-out</li>
-                  <li>Y — cycle camera</li>
+                  <li>Back — cycle camera</li>
                   <li>B — cycle time of day</li>
                   <li>X — toggle HUD</li>
                   <li>Start — pause &amp; settings</li>
@@ -133,8 +135,11 @@
                   <li>Scroll — flying speed</li>
                   <li>W/S or arrows — pitch (S / pull back climbs)</li>
                   <li>A/D or arrows — roll</li>
-                  <li>Q/E — yaw</li>
-                  <li>Shift/Ctrl or R/F — flying speed</li>
+                  <li>Q/E — barrel roll left / right</li>
+                  <li>Z/X — yaw</li>
+                  <li>R or Shift+W — full forward flip</li>
+                  <li>Shift/Ctrl or F — flying speed, up to 10×</li>
+                  <li>Hold A/D — free roll past 90°</li>
                   <li>Space — auto-level</li>
                   <li>C camera · T time · H HUD · M mute</li>
                   <li>F11 fullscreen · Esc/P settings</li>
@@ -145,7 +150,7 @@
         </div>
 
         <footer class="pause-footer">
-          <span>SkyDrift v1.1.1 · Infinite procedural skies</span>
+          <span>SkyDrift v1.1.2 · Infinite procedural skies</span>
           <button id="btn-quit" type="button">Quit</button>
         </footer>
       </div>

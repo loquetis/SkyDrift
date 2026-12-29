@@ -5,6 +5,8 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { AudioEngine } from "./audio/AudioEngine";
 import { createFlightState, DEFAULT_PHYSICS, stepFlight, type FlightState } from "./core/physics";
+import { trickOrientation } from "./core/tricks";
+import { extractEuler } from "./core/quat";
 import { findScenicSpawn, headingTowardWater } from "./core/terrain";
 import {
   loadSettings,
@@ -174,11 +176,17 @@ function applyDemo(mode: string): void {
     paused = true;
     hud.setPaused(true);
   }
+  if (mode === "roll") {
+    settings.cameraMode = "chase";
+    flight.trickKind = "rollRight";
+    flight.trickTime = 0.42;
+    flight.trickHeading = flight.yaw;
+  }
   if (mode === "golden" || mode === "sunset" || mode === "night" || mode === "horizon" || mode === "side") {
     settings.cameraMode = mode === "horizon" ? "horizon" : mode === "side" ? "wing" : "chase";
-    flight.throttle = 0.92;
-    flight.airspeed = 68;
-    flight.boosting = true;
+    flight.throttle = 0.62;
+    flight.airspeed = 56;
+    flight.boosting = false;
   }
 }
 
@@ -226,10 +234,18 @@ function frame(now: number): void {
 
   const look = currentLook(paused ? 0 : dt);
 
-  if (!flying) {
+  if (demo === "roll") {
+    flight.trickKind = "rollRight";
+    flight.trickTime = 0.42;
+    flight.orientation = trickOrientation("rollRight", flight.yaw, 0.42);
+    const rolled = extractEuler(flight.orientation);
+    flight.pitch = rolled.pitch;
+    flight.roll = rolled.roll;
+    flyer.updatePose(flight.pitch, flight.roll, 0, attractTime, flight.airspeed, true);
+  } else if (!flying) {
     flight = stepFlight(
       flight,
-      { pitch: 0, roll: Math.sin(attractTime * 0.35) * 0.12, yaw: 0.08, throttleDelta: 0, levelOut: false },
+      { pitch: 0, roll: Math.sin(attractTime * 0.35) * 0.12, yaw: 0.08, throttleDelta: 0, levelOut: false, trickRoll: 0, trickFlip: false },
       dt,
       { ...DEFAULT_PHYSICS, autoLevel: false, invertPitch: false },
       world.surfaceY(flight.position.x, flight.position.z),
@@ -246,6 +262,8 @@ function frame(now: number): void {
         yaw: sample.yaw,
         throttleDelta: sample.throttleDelta,
         levelOut: sample.levelOut,
+        trickRoll: sample.trickRoll,
+        trickFlip: sample.trickFlip,
       },
       dt,
       {
@@ -265,13 +283,14 @@ function frame(now: number): void {
     rigReady = true;
   }
   const attract = !flying;
-  rig.update(settings.cameraMode, flyer.group, dt, sample.lookYaw, sample.lookPitch, attract);
+  rig.update(settings.cameraMode, flyer.group, dt, sample.lookYaw, sample.lookPitch, attract, flight.airspeed, flight.trickKind !== "none");
   const cameraFloor = world.surfaceY(rig.camera.position.x, rig.camera.position.z) + 7;
   if (rig.camera.position.y < cameraFloor) rig.camera.position.y = cameraFloor;
-  world.update(rig.camera, flyer.group.position, look, attractTime);
+  world.update(rig.camera, flyer.group.position, look, attractTime, flight.airspeed);
 
+  const speedFog = 1 + Math.min(1, Math.max(0, (flight.airspeed - 74) / 666)) * 1.35;
   const fog = new THREE.Color().setRGB(look.fog[0], look.fog[1], look.fog[2], THREE.SRGBColorSpace);
-  scene.fog = new THREE.Fog(fog, look.fogNear, look.fogFar);
+  scene.fog = new THREE.Fog(fog, look.fogNear * speedFog, look.fogFar * speedFog);
   renderer.setClearColor(fog, 1);
 
   audio.setMix({

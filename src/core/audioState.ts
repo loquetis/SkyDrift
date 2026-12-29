@@ -41,10 +41,11 @@ export function windGainForStyle(style: SoundscapeStyle, wind: number): number {
 }
 
 export function windIntensity(params: AdaptiveAudioParams): number {
-  const speed = clamp01((params.airspeed - 24) / 52);
+  const cruise = clamp01((params.airspeed - 24) / 52);
+  const extra = clamp01((params.airspeed - 74) / 666);
   const bank = clamp01(Math.abs(params.bank) / 1.1);
   const pause = params.paused ? 0.28 : 1;
-  return clamp01((0.16 + speed * 0.62 + bank * 0.1) * pause);
+  return clamp01((0.16 + cruise * 0.62 + extra * 0.2 + bank * 0.1) * pause);
 }
 
 export function padBrightness(params: AdaptiveAudioParams): number {

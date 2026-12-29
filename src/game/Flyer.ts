@@ -154,7 +154,7 @@ export class Flyer {
     hairScene.rotation.y = Math.PI;
     hairScene.rotation.z = Math.PI;
     this.modelRoot.add(body, hairScene);
-    this.modelRoot.scale.setScalar(2.05);
+    this.modelRoot.scale.setScalar(1.13);
     this.ready = true;
     this.updatePose(0, 0, 0, 0, 40);
     this.centerModel();

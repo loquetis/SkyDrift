@@ -163,8 +163,8 @@ export class World {
     this.rebuildDecor();
   }
 
-  update(camera: THREE.Camera, flyerPos: THREE.Vector3, look: TimeOfDayLook, time: number): void {
-    this.syncChunks(flyerPos.x, flyerPos.z);
+  update(camera: THREE.Camera, flyerPos: THREE.Vector3, look: TimeOfDayLook, time: number, airspeed = 42): void {
+    this.syncChunks(flyerPos.x, flyerPos.z, airspeed);
     this.sky.position.copy(camera.position);
     this.water.position.x = flyerPos.x;
     this.water.position.z = flyerPos.z;
@@ -217,16 +217,25 @@ export class World {
     this.chunks.clear();
   }
 
-  private syncChunks(x: number, z: number): void {
+  private syncChunks(x: number, z: number, airspeed: number): void {
     const { cx, cz } = worldToChunk(x, z);
-    const r = this.quality.chunkRadius;
+    const extra = airspeed > 90 ? Math.min(4, Math.ceil((airspeed - 74) / 180)) : 0;
+    const r = this.quality.chunkRadius + extra;
     const needed = new Set<string>();
+    const missing: { dx: number; dz: number; dist: number }[] = [];
     for (let dz = -r; dz <= r; dz += 1) {
       for (let dx = -r; dx <= r; dx += 1) {
         const key = chunkKey(cx + dx, cz + dz);
         needed.add(key);
-        if (!this.chunks.has(key)) this.chunks.set(key, this.buildChunk(cx + dx, cz + dz, Math.max(Math.abs(dx), Math.abs(dz))));
+        if (!this.chunks.has(key)) missing.push({ dx, dz, dist: Math.max(Math.abs(dx), Math.abs(dz)) });
       }
+    }
+    missing.sort((a, b) => a.dist - b.dist);
+    const budget = extra > 0 ? 14 : missing.length;
+    for (let i = 0; i < missing.length && i < Math.max(budget, this.quality.chunkRadius * 2 + 1); i += 1) {
+      const item = missing[i]!;
+      const key = chunkKey(cx + item.dx, cz + item.dz);
+      this.chunks.set(key, this.buildChunk(cx + item.dx, cz + item.dz, item.dist));
     }
     for (const [key, chunk] of this.chunks) {
       if (!needed.has(key)) {

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { CameraMode } from "../core/settings";
 import { CHASE_LOOK, CHASE_OFFSET, HORIZON_LOOK, HORIZON_OFFSET, SIDE_OFFSET, chaseFollowOrientation } from "../core/cameraMath";
+import { extractEuler, orientationFromEuler } from "../core/quat";
 
 export class CameraRig {
   readonly camera: THREE.PerspectiveCamera;
@@ -48,7 +49,10 @@ export class CameraRig {
     lookYaw: number,
     lookPitch: number,
     attract: boolean,
+    airspeed = 42,
+    trickActive = false,
   ): void {
+    const speedT = Math.min(1, Math.max(0, (airspeed - 74) / 666));
     const blend = 1 - Math.exp(-6 * dt);
     this.lookYaw += (lookYaw - this.lookYaw) * blend;
     this.lookPitch += (lookPitch - this.lookPitch) * blend;
@@ -76,8 +80,8 @@ export class CameraRig {
       this.desired.copy(aircraft.position).add(this.offset);
       this.chasePos.add(this.tmp.copy(aircraft.position).sub(this.lastAircraft));
       this.lastAircraft.copy(aircraft.position);
-      if (!this.ready || this.chasePos.distanceTo(this.desired) > 48) this.chasePos.copy(this.desired);
-      this.chasePos.lerp(this.desired, 1 - Math.exp(-7.5 * dt));
+      if (!this.ready || this.chasePos.distanceTo(this.desired) > 48 + airspeed * 0.2) this.chasePos.copy(this.desired);
+      this.chasePos.lerp(this.desired, 1 - Math.exp(-(7.5 + speedT * 6) * dt));
       this.camera.position.copy(this.chasePos);
       this.camera.up.set(0, 1, 0);
       this.camera.lookAt(aircraft.position);
@@ -87,19 +91,19 @@ export class CameraRig {
       return;
     }
 
-    this.applyFollowQuat(aircraft);
+    this.applyFollowQuat(aircraft, trickActive);
     const pull = attract ? 1.35 : 1;
     this.offset.set((CHASE_OFFSET.x + extraYaw * 4) * pull, (CHASE_OFFSET.y + extraPitch * 1.6) * pull, CHASE_OFFSET.z * pull);
     this.offset.applyQuaternion(this.followQuat);
     this.desired.copy(aircraft.position).add(this.offset);
     this.chasePos.add(this.tmp.copy(aircraft.position).sub(this.lastAircraft));
     this.lastAircraft.copy(aircraft.position);
-    if (!this.ready || this.chasePos.distanceTo(this.desired) > 48) {
+    if (!this.ready || this.chasePos.distanceTo(this.desired) > 48 + airspeed * 0.25) {
       this.chasePos.copy(this.desired);
       this.ready = true;
     }
     // Carry the flyer translation first so speed does not leave the camera behind.
-    const follow = 1 - Math.exp(-8 * dt);
+    const follow = 1 - Math.exp(-(8 + speedT * 7) * dt);
     this.chasePos.lerp(this.desired, follow);
     this.camera.position.copy(this.chasePos);
     this.look.copy(aircraft.position);
@@ -108,13 +112,21 @@ export class CameraRig {
     this.look.add(this.tmp);
     this.camera.up.set(0, 1, 0);
     this.camera.lookAt(this.look);
-    this.camera.fov = 56;
+    this.camera.fov = 56 + speedT * 7;
+    this.camera.far = 4200 + speedT * 4800;
     this.camera.updateProjectionMatrix();
   }
 
-  private applyFollowQuat(aircraft: THREE.Object3D): void {
+  private applyFollowQuat(aircraft: THREE.Object3D, trickActive = false): void {
     const q = aircraft.quaternion;
-    const follow = chaseFollowOrientation({ x: q.x, y: q.y, z: q.z, w: q.w });
+    const source = { x: q.x, y: q.y, z: q.z, w: q.w };
+    if (trickActive) {
+      const yaw = extractEuler(source).yaw;
+      const level = orientationFromEuler(0, yaw, 0);
+      this.followQuat.set(level.x, level.y, level.z, level.w);
+      return;
+    }
+    const follow = chaseFollowOrientation(source);
     this.followQuat.set(follow.x, follow.y, follow.z, follow.w);
   }
 }

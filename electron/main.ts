@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain } from "electron";
+import { app, BrowserWindow, ipcMain, session } from "electron";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -11,7 +11,7 @@ function createWindow(): BrowserWindow {
     minWidth: 1024,
     minHeight: 640,
     backgroundColor: "#152033",
-    title: "SkyDrift v1.1.1",
+    title: "SkyDrift v1.1.2",
     autoHideMenuBar: true,
     show: false,
     webPreferences: {
@@ -40,7 +40,22 @@ function focusedWindow(): BrowserWindow | undefined {
   return BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
 }
 
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    const win = BrowserWindow.getAllWindows()[0];
+    if (!win) return;
+    if (win.isMinimized()) win.restore();
+    win.focus();
+  });
+}
+
 app.whenReady().then(() => {
+  if (!gotLock) return;
+  void session.defaultSession.clearCache();
+  void session.defaultSession.clearStorageData({ storages: ["cachestorage", "shadercache", "serviceworkers"] });
   ipcMain.handle("skydrift:toggle-fullscreen", () => {
     const win = focusedWindow();
     if (!win) return false;
