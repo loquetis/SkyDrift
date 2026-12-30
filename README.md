@@ -70,3 +70,9 @@ Chase Cam sits just behind the smaller flyer, with the head visible and the hori
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for how to report bugs, suggest features, and open pull requests. Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## License
+
+MIT, see [LICENSE](LICENSE).
+
+Bundled third-party components keep their own licenses: Quaternius Universal Base Characters models (`public/models/flyer.glb`, `public/models/flyer-hair.glb`) are CC0 1.0; the license text is in `public/models/QUATERNIUS-LICENSE.txt`.
